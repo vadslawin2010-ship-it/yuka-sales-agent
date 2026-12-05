@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Юка: фото и проверка</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+body{margin:0}
+a{color:#0077FF}
+@keyframes yk-flow{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+@keyframes yk-photoscan{0%{top:0}100%{top:calc(100% - 3px)}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #0A2540; font-family: Onest, system-ui, sans-serif; -webkit-font-smoothing: antialiased; display: flex; flex-direction: column;">
+
+  <header style="display: flex; align-items: center; gap: 10px; padding: 10px 16px;">
+    <a href="Passport.dc.html" aria-label="Назад" style="width: 36px; height: 36px; display: grid; place-items: center; color: #0A2540;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <dc-import name="Yuka" state="working" size="40" hint-size="40px,43px"></dc-import>
+    <div style="display: flex; flex-direction: column; flex: 1;">
+      <strong style="font-size: 16px; line-height: 22px;">Юка</strong>
+      <span style="font-size: 13px; line-height: 18px; color: #0070F0;">проверяет фото…</span>
+    </div>
+    <span style="font: 500 12px/16px 'JetBrains Mono', monospace; color: rgba(10,37,64,.55);">шаг 2/3</span>
+  </header>
+  <div aria-hidden="true" style="height: 3px; background: linear-gradient(90deg, #0070F0, #22D3EE, #B6F23A, #0070F0); background-size: 200% 100%; animation: yk-flow 1.6s linear infinite;"></div>
+
+  <div style="flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: #EDF0F3;">
+    <div style="align-self: flex-start; max-width: 86%; padding: 10px 14px; border-radius: 20px 20px 20px 6px; background: #FFFFFF; font-size: 16px; line-height: 22px;">Пришлите два фото: ваше лицо крупно и собаку. Проверю их до оплаты.</div>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;">
+      <figure style="margin: 0; position: relative; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden; background: #C7D3DE;">
+        <div style="position: absolute; left: 28%; top: 18%; width: 44%; height: 40%; border-radius: 50%; background: #9FB2C3;"></div>
+        <div style="position: absolute; left: 14%; right: 14%; bottom: -6%; height: 34%; border-radius: 50% 50% 0 0; background: #9FB2C3;"></div>
+        <div style="position: absolute; left: 24%; top: 14%; width: 52%; height: 48%; border: 2px solid #B6F23A; border-radius: 14px; box-shadow: 0 0 10px rgba(182,242,58,.6);"></div>
+        <figcaption style="position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-radius: 10px; background: rgba(10,37,64,.85); color: #FFFFFF; font-size: 13px;"><span>Вы</span><span style="color: #B6F23A; display: flex; gap: 4px; align-items: center;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>подходит</span></figcaption>
+      </figure>
+      <figure style="margin: 0; position: relative; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden; background: #D8CBB8; box-shadow: 0 0 0 1.5px #0070F0, 0 0 20px rgba(0,112,240,.35);">
+        <div style="position: absolute; left: 22%; top: 26%; width: 56%; height: 38%; border-radius: 45%; background: #BBA88E; filter: blur(4px);"></div>
+        <div style="position: absolute; left: 0; right: 0; height: 3px; background: #22D3EE; box-shadow: 0 0 12px #22D3EE; animation: yk-photoscan 1.4s ease-in-out infinite alternate;"></div>
+        <figcaption style="position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-radius: 10px; background: rgba(10,37,64,.85); color: #FFFFFF; font-size: 13px;"><span>Собака</span><span style="color: #22D3EE; font-family: 'JetBrains Mono', monospace; font-size: 12px;">проверяю…</span></figcaption>
+      </figure>
+    </div>
+
+    <div style="align-self: flex-start; max-width: 86%; padding: 10px 14px; border-radius: 20px 20px 20px 6px; background: #FFFFFF; font-size: 16px; line-height: 22px;">Ваше фото подходит. А собака размыта — пришлите кадр, где морда крупно и при дневном свете.</div>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+      <button style="height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid #0A2540; background: #0A2540; color: #FFFFFF; font: 500 14px Onest, sans-serif;">Загрузить другое фото</button>
+      <button style="height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid #CCE4FF; background: #FFFFFF; color: #0A2540; font: 500 14px Onest, sans-serif;">Какое нужно?</button>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; background: #FFFFFF;">
+      <label for="email" style="font-size: 14px; font-weight: 500;">Почта для чека</label>
+      <input id="email" type="email" value="anna@yandex.ru" style="height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid #CCE4FF; font: 400 16px Onest, sans-serif; color: #0A2540;">
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 8px; font: 500 12px/16px 'JetBrains Mono', monospace; color: rgba(10,37,64,.55);">
+      <span style="width: 6px; height: 6px; border-radius: 50%; background: #22D3EE; box-shadow: 0 0 8px #22D3EE;"></span>фото 1: лицо найдено · 1,6 с
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px 16px 20px; background: #FFFFFF;">
+    <button disabled style="height: 52px; border: 0; border-radius: 999px; background: #EDF0F3; color: rgba(10,37,64,.55); font: 600 16px Onest, sans-serif;">Перейти к оплате</button>
+    <a href="Pay.dc.html" style="text-align: center; font-size: 14px;">Станет доступно, когда оба фото подойдут</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

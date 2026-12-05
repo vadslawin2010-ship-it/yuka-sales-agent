@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Рилка — ролик по вашей идее</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/yuka-avatar.css">
+<link rel="stylesheet" href="/yuka.css">
+</head>
+<body style="background:#f6f8f8">
+<main class="rilka">
+  <header><span class="wm">Рилка</span><a href="/" style="color:#0e5e66;font-size:14px">Демо для жюри</a></header>
+  <section class="hero">
+    <span class="badge">Новое: ролик по вашей идее</span>
+    <h1>Снимем ролик, который вы&nbsp;придумали</h1>
+    <p class="lead">Расскажите идею своими словами. Юка задаст пару вопросов, сама напишет сценарий для нейросети и сразу назовёт цену.</p>
+    <a class="entry" href="/chat.html">
+      <span class="row"><span id="av"></span><span style="display:flex;flex-direction:column"><b style="font-size:18px">Юка</b><span style="font-size:14px;color:rgba(10,37,64,.7)">ИИ-помощница Рилки · отвечает сразу, днём и ночью</span></span></span>
+      <span class="field"><span>Мы с собакой летим над Москвой…</span><span class="icon-btn" style="width:40px;height:40px" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/></svg></span></span>
+      <span class="tags"><span>Поздравить маму</span><span>Мы вдвоём в кино</span><span>Я — супергерой</span></span>
+    </a>
+    <a class="btn dark" href="/chat.html">Рассказать идею Юке</a>
+    <p style="margin:0;text-align:center;font-size:14px;color:#55696a">Цену видно до оплаты · ролик за 5 минут</p>
+  </section>
+</main>
+<script type="module">
+  import { yukaSVG } from "/yuka-avatar.js";
+  document.getElementById("av").innerHTML = yukaSVG("idle", 52);
+</script>
+</body>
+</html>

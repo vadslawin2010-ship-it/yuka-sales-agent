@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import { config, requireEnv } from "../config.js";
 import { db, getConversation, now } from "../db/db.js";
-import { emit } from "../events.js";
+import { avatar, emit } from "../events.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
 import { runTool, toolSpecs, type ToolCtx } from "./tools.js";
 
@@ -54,6 +54,7 @@ export async function respond(ctx: ToolCtx, userText: string, systemNote?: strin
   save(cid, userMsg);
   if (conv?.mode === "human") return "";
 
+  avatar(cid, "thinking");
   const messages: Msg[] = [{ role: "system", content: SYSTEM_PROMPT }, ...loadHistory(cid)];
   const tools = toolSpecs();
 
@@ -77,6 +78,7 @@ export async function respond(ctx: ToolCtx, userText: string, systemNote?: strin
     if (!calls.length) {
       const text = (msg.content ?? "").trim();
       emit({ conversationId: cid, kind: "reply", text, ms: now() - started });
+      if (getConversation(cid)?.mode !== "human") avatar(cid, "idle");
       return text;
     }
     for (const call of calls) {

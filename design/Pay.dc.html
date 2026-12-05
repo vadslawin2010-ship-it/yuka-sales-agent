@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Юка: оплата</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+body{margin:0}
+a{color:#0077FF}
+@keyframes yk-flow{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #0A2540; font-family: Onest, system-ui, sans-serif; -webkit-font-smoothing: antialiased; display: flex; flex-direction: column;">
+
+  <header style="display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #EDF0F3;">
+    <a href="Photo.dc.html" aria-label="Назад" style="width: 36px; height: 36px; display: grid; place-items: center; color: #0A2540;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <dc-import name="Yuka" state="idle" size="40" hint-size="40px,43px"></dc-import>
+    <div style="display: flex; flex-direction: column; flex: 1;">
+      <strong style="font-size: 16px; line-height: 22px;">Юка</strong>
+      <span style="font-size: 13px; line-height: 18px; color: rgba(10,37,64,.55);">ждёт оплату</span>
+    </div>
+    <span style="font: 500 12px/16px 'JetBrains Mono', monospace; color: rgba(10,37,64,.55);">шаг 3/3</span>
+  </header>
+
+  <div style="flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 16px; background: #EDF0F3;">
+    <div style="align-self: flex-start; max-width: 86%; padding: 10px 14px; border-radius: 20px 20px 20px 6px; background: #FFFFFF; font-size: 16px; line-height: 22px;">Оба фото подходят. Вот оплата — как только деньги придут, сразу начну ролик.</div>
+
+    <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 14px; background: #0A2540; font: 500 12px/18px 'JetBrains Mono', monospace; color: rgba(255,255,255,.7);">
+      <span><span style="color: #B6F23A;">✓</span> цена по формуле · 890 ₽</span>
+      <span><span style="color: #B6F23A;">✓</span> <span style="color: #22D3EE;">create_payment</span> с чеком · 0,4 с</span>
+      <span><span style="color: #22D3EE;">●</span> <span style="color: #22D3EE;">get_payment</span> · жду оплату</span>
+    </div>
+
+    <article style="position: relative; display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 0 0 1.5px #0070F0, 0 0 24px rgba(0,112,240,.35);">
+      <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+        <span style="font-size: 14px; color: rgba(10,37,64,.7);">Рилка · ролик «Полёт над ночной Москвой»</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: baseline;">
+        <span style="font-size: 40px; line-height: 44px; font-weight: 700; letter-spacing: -0.02em;">890 ₽</span>
+        <span style="font: 500 12px/16px 'JetBrains Mono', monospace; color: rgba(10,37,64,.55);">0:10 · HD</span>
+      </div>
+      <dl style="margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; font-size: 14px; line-height: 20px;">
+        <dt style="color: rgba(10,37,64,.7);">Чек на почту</dt><dd style="margin: 0;">anna@yandex.ru</dd>
+        <dt style="color: rgba(10,37,64,.7);">Ролик будет готов</dt><dd style="margin: 0;">≈ 5 минут после оплаты</dd>
+      </dl>
+      <a href="Progress.dc.html" style="display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: 999px; background: #0070F0; color: #FFFFFF; font-size: 16px; font-weight: 600; text-decoration: none;">Оплатить 890 ₽
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+      </a>
+      <div style="display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: rgba(10,37,64,.7);">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        Оплата через ЮKassa · карта, СБП, SberPay
+      </div>
+    </article>
+
+    <span style="text-align: center; font-size: 13px; line-height: 18px; color: rgba(10,37,64,.55);">Ссылка действует сутки. Отвлечётесь — напомню один раз.</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@ import { db, now } from "./db/db.js";
 /** Agent activity feed: persisted for audit and streamed to channels (SSE / Telegram). */
 export type FeedEvent = {
   conversationId: string | null;
-  kind: "step" | "mcp" | "security" | "decision" | "reply" | "avatar" | "order";
+  kind: "step" | "mcp" | "security" | "decision" | "reply" | "avatar" | "order" | "card" | "choices";
   text: string;
   data?: unknown;
   ms?: number;
@@ -26,6 +26,12 @@ export function emit(e: FeedEvent) {
     );
   }
   bus.emit("feed", e);
+}
+
+export type AvatarState = "idle" | "listening" | "thinking" | "working" | "happy" | "calling_human" | "calm";
+/** Yuka's face is driven by code, from what is actually happening — not by the model. */
+export function avatar(conversationId: string, state: AvatarState) {
+  emit({ conversationId, kind: "avatar", text: state, data: { state } });
 }
 
 /** Masks e-mails and long tokens before anything reaches logs or the visible feed. */

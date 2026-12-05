@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Юка: карточка ролика и цена</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+body{margin:0}
+a{color:#0077FF}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #0A2540; font-family: Onest, system-ui, sans-serif; -webkit-font-smoothing: antialiased; display: flex; flex-direction: column;">
+
+  <header style="display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #EDF0F3;">
+    <a href="Chat.dc.html" aria-label="Назад" style="width: 36px; height: 36px; display: grid; place-items: center; color: #0A2540;"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <dc-import name="Yuka" state="idle" size="40" hint-size="40px,43px"></dc-import>
+    <div style="display: flex; flex-direction: column; flex: 1;">
+      <strong style="font-size: 16px; line-height: 22px;">Юка</strong>
+      <span style="font-size: 13px; line-height: 18px; color: rgba(10,37,64,.55);">на связи</span>
+    </div>
+    <a href="#" style="font-size: 14px; text-decoration: none;">Позвать человека</a>
+  </header>
+
+  <div style="flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 16px; background: #EDF0F3;">
+    <div style="align-self: flex-end; padding: 10px 14px; border-radius: 20px 20px 6px 20px; background: #0A2540; color: #FFFFFF; font-size: 16px; line-height: 22px;">10 секунд, HD</div>
+    <div style="align-self: flex-start; max-width: 82%; padding: 10px 14px; border-radius: 20px 20px 20px 6px; background: #FFFFFF; font-size: 16px; line-height: 22px;">Готово. Вот что получится:</div>
+
+    <article style="display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 20px; background: #FFFFFF;">
+      <div style="display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px;">
+        <div style="width: 72px; aspect-ratio: 9 / 16; border-radius: 14px; background: #0A2540; position: relative; overflow: hidden;">
+          <div style="position: absolute; inset: 18% 22% 44% 22%; border-radius: 50%; background: #F5A524; opacity: .9;"></div>
+          <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: #0070F0;"></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 600;">Полёт над ночной Москвой</h2>
+          <span style="font: 500 12px/16px 'JetBrains Mono', monospace; color: rgba(10,37,64,.55);">0:10 · 9:16 · HD</span>
+          <span style="font-size: 14px; line-height: 20px; color: rgba(10,37,64,.7);">Вы и собака на санях над огнями города, идёт снег, сказочный стиль.</span>
+        </div>
+      </div>
+
+      <dl style="margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding-top: 12px; border-top: 1px solid #EDF0F3; font-size: 14px; line-height: 20px;">
+        <dt style="color: rgba(10,37,64,.7);">10 секунд в HD</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace;">690 ₽</dd>
+        <dt style="color: rgba(10,37,64,.7);">Второй герой в кадре</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace;">200 ₽</dd>
+        <dt style="font-weight: 600; font-size: 16px;">Итого</dt><dd style="margin: 0; font-weight: 700; font-size: 20px;">890 ₽</dd>
+      </dl>
+
+      <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #EFF6FF;">
+        <span style="font-size: 14px; line-height: 20px; flex: 1;">В обычном качестве — <strong>490 ₽</strong></span>
+        <button style="height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid #CCE4FF; background: #FFFFFF; color: #0A2540; font: 500 14px Onest, sans-serif;">Выбрать</button>
+      </div>
+
+      <details style="border-top: 1px solid #EDF0F3; padding-top: 10px;">
+        <summary style="cursor: pointer; font-size: 14px; font-weight: 500; color: #0070F0;">Сценарий, который Юка написала для нейросети</summary>
+        <p style="margin: 8px 0 0; padding: 10px; border-radius: 10px; background: #0A2540; color: #22D3EE; font: 500 12px/18px 'JetBrains Mono', monospace;">A man and his corgi fly on a wooden sled over night Moscow, snow falling, city lights below, slow dolly-in…</p>
+      </details>
+    </article>
+
+    <div style="display: flex; align-items: center; justify-content: center; gap: 6px; font: 500 12px/16px 'JetBrains Mono', monospace; color: rgba(10,37,64,.55);">
+      <span style="width: 6px; height: 6px; border-radius: 50%; background: #0070F0;"></span>цена по формуле Рилки · не нейросеть
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px 16px 20px; background: #FFFFFF;">
+    <a href="Photo.dc.html" style="display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 999px; background: #0A2540; color: #FFFFFF; font-size: 16px; font-weight: 600; text-decoration: none;">Делаем за 890 ₽</a>
+    <button style="height: 40px; border: 0; background: none; color: #0A2540; font: 500 14px Onest, sans-serif;">Изменить идею</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+/* Generated from design/Yuka.dc.html */
+@keyframes yk-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.5px)}}
+@keyframes yk-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes yk-hop{0%,100%{transform:translateY(0)}40%{transform:translateY(-10px)}}
+@keyframes yk-glow{0%,100%{opacity:.45}50%{opacity:1}}
+@keyframes yk-ring{0%{opacity:.8;transform:scale(.7)}100%{opacity:0;transform:scale(1.35)}}
+@keyframes yk-wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-24deg)}}
+@keyframes yk-orbit{to{stroke-dashoffset:-240}}
+@keyframes yk-scan{0%{transform:translateY(0)}100%{transform:translateY(44px)}}
+.yk-body{transform-origin:60px 120px;animation:yk-breathe 3.2s ease-in-out infinite}
+.yk-eyes{transform-origin:60px 68px;animation:yk-blink 4.2s infinite}
+.yk-hop{animation:yk-hop .7s ease-out 2}
+.yk-glow{animation:yk-glow 1.2s ease-in-out infinite}
+.yk-ring{transform-origin:60px 72px;animation:yk-ring 1.4s ease-out infinite}
+.yk-wave{transform-origin:100px 84px;animation:yk-wave .8s ease-in-out infinite}
+.yk-orbit{animation:yk-orbit 3s linear infinite}
+.yk-scan{animation:yk-scan 2.4s linear infinite}
+@media (prefers-reduced-motion: reduce){.yk-body,.yk-eyes,.yk-hop,.yk-glow,.yk-ring,.yk-wave,.yk-orbit,.yk-scan{animation:none}}

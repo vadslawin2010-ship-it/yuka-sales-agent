@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Юка — ролик по вашей идее</title>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/yuka-avatar.css">
+<link rel="stylesheet" href="/yuka.css">
+</head>
+<body>
+<div id="chat" style="max-width:480px;margin:0 auto"></div>
+<script type="module">
+  import { mountChat } from "/yuka.js";
+  mountChat(document.getElementById("chat"), { full: true, back: "/rilka.html" });
+</script>
+</body>
+</html>

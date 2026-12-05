@@ -1,7 +1,7 @@
 import type OpenAI from "openai";
 import { z } from "zod";
 import { db, getConversation, newId, now, setConversation } from "../db/db.js";
-import { emit } from "../events.js";
+import { avatar, emit } from "../events.js";
 import { getOrder, saveQuote, type OrderRow, type Payments } from "../payments/orders.js";
 import { priceSpec, VideoSpec } from "../pricing/quote.js";
 import type { ShopBackend } from "../shop/backend.js";
@@ -57,6 +57,7 @@ export const TOOLS: Record<string, ToolDef> = {
       if (!t) return { ok: false, hint: "Такого тренда нет. Вызови get_catalog и выбери slug из списка." };
       const q = saveQuote({ conversation_id: ctx.conversationId, kind: "trend", ref: t.slug, title: `тренд «${t.title}»`, total_rub: t.priceRub, lines: JSON.stringify([{ label: t.title, rub: t.priceRub }]) });
       emit({ conversationId: ctx.conversationId, kind: "decision", text: `Цена по прайсу Рилки: ${t.priceRub} ₽`, data: { quote_id: q.id } });
+      emit({ conversationId: ctx.conversationId, kind: "card", text: "Карточка тренда", data: { type: "trend", quote_id: q.id, title: t.title, scene: t.teaser, duration_s: t.durationS, total_rub: t.priceRub, lines: [{ label: t.title, rub: t.priceRub }], example_url: t.exampleUrl } });
       return { ok: true, quote_id: q.id, title: t.title, total_rub: t.priceRub, photos_needed: t.photos.map((p) => p.label) };
     },
   },
@@ -64,7 +65,7 @@ export const TOOLS: Record<string, ToolDef> = {
   draft_video_spec: {
     label: "Собираю паспорт ролика",
     description:
-      "Сохранить паспорт ролика с нуля. Цены в паспорте нет. prompt — подробное описание для видеонейросети на английском (сцена, движение камеры, свет, действие людей).",
+      "Сохранить паспорт ролика. Цены в паспорте нет. title — короткое название по-русски (2–5 слов). shots = 1, если клиент сам не просил несколько сцен. prompt — подробное описание для видеонейросети на английском (сцена, движение камеры, свет, действия героев).",
     params: VideoSpec,
     async run(a, ctx) {
       const spec = VideoSpec.parse(a);
@@ -88,10 +89,14 @@ export const TOOLS: Record<string, ToolDef> = {
       if (!row) return { ok: false, hint: "Паспорт не найден. Сначала вызови draft_video_spec." };
       const spec = VideoSpec.parse(JSON.parse(row.spec));
       const quote = priceSpec(spec);
-      const title = `ролик с нуля, ${spec.duration_s} с`;
+      const title = specTitle(spec);
       const q = saveQuote({ conversation_id: ctx.conversationId, kind: "spec", ref: a.spec_id, title, total_rub: quote.total, lines: JSON.stringify(quote.lines) });
-      emit({ conversationId: ctx.conversationId, kind: "decision", text: `Цена по формуле: ${quote.total} ₽`, data: { quote_id: q.id, lines: quote.lines } });
-      return { ok: true, quote_id: q.id, total_rub: quote.total, lines: quote.lines, cheaper: quote.cheaper ?? null };
+      emit({ conversationId: ctx.conversationId, kind: "decision", text: `Цена по формуле: ${quote.total} ₽`, data: { quote_id: q.id, lines: quote.lines, tool: "quote_video" } });
+      emit({
+        conversationId: ctx.conversationId, kind: "card", text: "Карточка ролика",
+        data: { type: "spec", quote_id: q.id, title: specTitle(spec), scene: spec.scene, duration_s: spec.duration_s, quality: spec.quality, people: spec.people.length, lines: quote.lines, total_rub: quote.total, cheaper: quote.cheaper ?? null, prompt: spec.prompt },
+      });
+      return { ok: true, quote_id: q.id, total_rub: quote.total, lines: quote.lines, cheaper: quote.cheaper ?? null, note: "Карточка с ценой уже показана клиенту." };
     },
   },
 
@@ -121,17 +126,34 @@ export const TOOLS: Record<string, ToolDef> = {
     },
   },
 
+  offer_choices: {
+    label: "Предлагаю варианты ответа",
+    description: "Показать клиенту 2–4 кнопки с готовыми ответами на твой вопрос. Текст вопроса пиши в ответе как обычно.",
+    params: z.object({ options: z.array(z.string().min(1).max(30)).min(2).max(4) }),
+    async run(a, ctx) {
+      emit({ conversationId: ctx.conversationId, kind: "choices", text: "Варианты ответа", data: { options: a.options } });
+      return { ok: true };
+    },
+  },
+
   call_human: {
     label: "Зову человека",
     description: "Передать разговор живому менеджеру Рилки.",
     params: z.object({ reason: z.string().max(300) }),
     async run(a, ctx) {
       setConversation(ctx.conversationId, { mode: "human" });
+      avatar(ctx.conversationId, "calling_human");
       emit({ conversationId: ctx.conversationId, kind: "decision", text: "Передала разговор менеджеру", data: { reason: a.reason } });
       return { ok: true, note: "Менеджер подключится. Скажи клиенту, что человек скоро ответит." };
     },
   },
 };
+
+function specTitle(spec: VideoSpec): string {
+  if (spec.title) return spec.title;
+  const t = spec.scene.replace(/\s+/g, " ").trim();
+  return t.length > 48 ? t.slice(0, 46).replace(/[ ,.;:]+\S*$/, "") + "…" : t;
+}
 
 export function payCard(order: OrderRow) {
   return { order_id: order.id, amount_rub: order.amount_rub, url: order.confirmation_url, status: order.status };
@@ -161,6 +183,8 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolCtx): Prom
     return { ok: false, hint: "Разговор у менеджера, просто ответь вежливо." };
   }
   const started = now();
+  if (name === "offer_choices") return tool.run(parsed.data, ctx);
+  avatar(ctx.conversationId, name === "checkout" || name === "check_payment" ? "working" : "thinking");
   emit({ conversationId: ctx.conversationId, kind: "step", text: tool.label, data: { tool: name }, status: "running" });
   try {
     const res = await tool.run(parsed.data, ctx);

@@ -1,5 +1,5 @@
 import { db, newId, now } from "../db/db.js";
-import { emit } from "../events.js";
+import { avatar, emit } from "../events.js";
 import { YooKassaMcp, McpToolError } from "../mcp/yookassa.js";
 import type { ShopBackend } from "../shop/backend.js";
 import { buildReceipt, rub } from "./receipt.js";
@@ -144,6 +144,7 @@ export class Payments {
     const cid = order.conversation_id;
     db.prepare("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'pending'").run(now(), order.id);
     emit({ conversationId: cid, kind: "order", text: "Оплата прошла", data: { order_id: order.id, tool: "get_payment" }, status: "done" });
+    avatar(cid, "happy");
     void this.fetchReceipt(order);
     const quote = getQuote(order.quote_id)!;
     const photoPaths = (db.prepare("SELECT path FROM photos WHERE conversation_id = ? ORDER BY created_at").all(cid) as { path: string }[]).map((r) => r.path);

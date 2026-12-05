@@ -6,6 +6,7 @@ import { z } from "zod";
  */
 export const VideoSpec = z
   .object({
+    title: z.string().min(3).max(60).optional(),
     scene: z.string().min(5).max(600),
     people: z
       .array(z.object({ id: z.string().min(1).max(30), photo_hint: z.string().min(3).max(200) }))
@@ -47,8 +48,8 @@ const QUALITY_LABEL = { sd: "обычное качество (480p)", hd: "HD (7
 export function priceSpec(spec: Pick<VideoSpec, "duration_s" | "quality" | "people" | "shots">): Quote {
   const base = Math.round((PRICING.basePer10s[spec.quality] * spec.duration_s) / 10);
   const lines: PriceLine[] = [{ label: `${spec.duration_s} с, ${QUALITY_LABEL[spec.quality]}`, rub: base }];
-  if (spec.people.length > 1) lines.push({ label: "второй человек в кадре", rub: PRICING.extraPerson });
-  if (spec.shots > 1) lines.push({ label: `${spec.shots - 1} доп. сцена`, rub: PRICING.extraShot * (spec.shots - 1) });
+  if (spec.people.length > 1) lines.push({ label: "второй герой в кадре", rub: PRICING.extraPerson });
+  if (spec.shots > 1) lines.push({ label: spec.shots - 1 === 1 ? "дополнительная сцена" : `${spec.shots - 1} доп. сцены`, rub: PRICING.extraShot * (spec.shots - 1) });
   const raw = lines.reduce((s, l) => s + l.rub, 0);
   const total = clamp(roundTo(raw, PRICING.roundTo), PRICING.min, PRICING.max);
   return { total, lines, cheaper: cheaperOption(spec, total) };

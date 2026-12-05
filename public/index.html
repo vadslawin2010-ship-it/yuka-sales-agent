@@ -1,49 +1,62 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Юка — ИИ-агент Рилки</title>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/yuka.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Юка — ИИ-агент Рилки на ЮKassa MCP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/yuka-avatar.css">
+<link rel="stylesheet" href="/yuka.css">
 </head>
 <body>
-<main class="page">
-  <header class="top">
-    <div class="brand"><span class="logo">Рилка</span><span class="x">×</span><span class="yk">ЮKassa</span></div>
-    <p class="lead">Юка собирает ролик по описанию, считает цену и принимает оплату.<br />Справа видно, что она делает и какие запросы идут в ЮKassa.</p>
+<main class="demo">
+  <header class="demo-head">
+    <span id="hero-av" aria-hidden="true"></span>
+    <div>
+      <h1>ЮKassa принимает деньги. Юка их зарабатывает</h1>
+      <p>ИИ-агент Рилки ведёт заказ от идеи до чека через ЮKassa MCP</p>
+    </div>
+    <nav class="links"><a href="/rilka.html">Как это выглядит в Рилке</a><a href="#" id="reset">Новый разговор</a></nav>
   </header>
 
-  <section class="stage">
-    <div class="chat" id="chat">
-      <div class="chat-head">
-        <div class="avatar" id="avatar" aria-hidden="true"><span></span></div>
-        <div>
-          <div class="name">Юка</div>
-          <div class="sub" id="status">на связи</div>
-        </div>
-        <button class="human" id="human" type="button">Позвать человека</button>
-      </div>
-      <div class="msgs" id="msgs" aria-live="polite"></div>
-      <div class="chips" id="chips">
-        <button type="button">Хочу ролик с нуля</button>
-        <button type="button">Покажи тренды</button>
-        <button type="button">Сколько стоит ролик?</button>
-      </div>
-      <form class="composer" id="form">
-        <input id="input" autocomplete="off" placeholder="Напиши, какой ролик хочешь…" maxlength="2000" />
-        <button type="submit" aria-label="Отправить">→</button>
-      </form>
-    </div>
-
-    <aside class="machine" id="machine">
-      <div class="m-head"><span class="dot"></span>Что делает Юка</div>
-      <ol class="feed" id="feed"><li class="idle">Жду первое сообщение…</li></ol>
-      <div class="m-foot">Цена считается кодом · деньги только через ЮKassa MCP · ролик после <code>get_payment = succeeded</code></div>
-    </aside>
+  <section class="metrics" aria-label="Цифры этого разговора">
+    <div class="metric"><span>От идеи до оплаты</span><b id="m-time">—<small>было: часы</small></b></div>
+    <div class="metric"><span>Ручных шагов с деньгами</span><b>0<small>было: 4</small></b></div>
+    <div class="metric"><span>Вызовов ЮKassa MCP</span><b id="m-mcp">0<small id="m-tools"></small></b></div>
   </section>
+
+  <div class="stage">
+    <div id="chat" style="display:contents"></div>
+    <section class="machine" id="machine" aria-label="Что делает Юка">
+      <div class="machine-head"><h2><span class="dot"></span>Что делает Юка</h2><span class="tc">живая лента</span></div>
+      <ol class="feed"><li class="idle"><span class="mk">○</span><span class="tx">жду первое сообщение…</span></li></ol>
+      <p class="machine-foot">Модель только разговаривает. Цену, платёж и выдачу ролика ведёт код через ЮKassa MCP. Возврат и скидку сверх правил подтверждает владелец.</p>
+    </section>
+  </div>
 </main>
-<script src="/yuka.js" type="module"></script>
+<script type="module">
+  import { mountChat, mountMachine } from "/yuka.js";
+  import { yukaSVG } from "/yuka-avatar.js";
+  const hero = document.getElementById("hero-av");
+  hero.innerHTML = yukaSVG("idle", 64);
+  const machine = mountMachine(document.getElementById("machine"));
+  let first = null, paidAt = null, timer = null;
+  const mTime = document.getElementById("m-time");
+  const fmt = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  const tick = () => { if (first) mTime.firstChild.textContent = fmt((paidAt || Date.now()) - first) + " "; };
+  const chat = mountChat(document.getElementById("chat"), {
+    onEvent(e) {
+      if (e.kind === "_busy") { machine.busy(e.busy); return; }
+      if (e.kind === "_first") { first = e.at; timer = setInterval(tick, 500); return; }
+      if (e.kind === "avatar") hero.innerHTML = yukaSVG(e.data?.state === "happy" ? "happy" : e.data?.state === "working" ? "working" : "idle", 64);
+      if (e.kind === "order" && e.text === "Оплата прошла") { paidAt = Date.now(); tick(); clearInterval(timer); }
+      machine.event(e);
+      document.getElementById("m-mcp").firstChild.textContent = machine.counters.mcp + " ";
+      document.getElementById("m-tools").textContent = [...machine.tools].join(" · ");
+    },
+  });
+  document.getElementById("reset").addEventListener("click", (ev) => { ev.preventDefault(); chat.reset(); });
+</script>
 </body>
 </html>

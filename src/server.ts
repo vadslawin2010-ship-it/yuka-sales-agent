@@ -8,6 +8,9 @@ import { bus, mask, type FeedEvent } from "./events.js";
 import { respond, llmConfigured } from "./agent/loop.js";
 import type { ToolCtx } from "./agent/tools.js";
 import { getOrder } from "./payments/orders.js";
+import { photoNote, savePhoto, transcribe } from "./media/media.js";
+import { GREETING } from "./agent/prompt.js";
+import { emit } from "./events.js";
 
 const PUBLIC_DIR = join(fileURLToPath(new URL(".", import.meta.url)), "..", "public");
 
@@ -22,13 +25,60 @@ function limited(id: string) {
 }
 
 export async function startServer(makeCtx: (conversationId: string) => ToolCtx, port: number) {
-  const app = Fastify({ logger: { level: "warn" }, bodyLimit: 64 * 1024 });
+  const app = Fastify({ logger: { level: "warn" }, bodyLimit: 12 * 1024 * 1024 });
   await app.register(fastifyStatic, { root: PUBLIC_DIR });
 
   app.get("/api/health", async () => ({ ok: true, llm: llmConfigured() }));
 
+  /** Opens (or resumes) a conversation before the first message, so the live feed can attach at once. */
+  app.post("/api/session", async (req) => {
+    const id = z.object({ conversationId: z.string().uuid().nullish() }).safeParse(req.body ?? {});
+    const conv = ensureConversation("web", id.success ? (id.data.conversationId ?? undefined) : undefined);
+    return { conversationId: conv.id, greeting: GREETING, llm: llmConfigured() };
+  });
+
+  const Media = z.object({ conversationId: z.string().uuid(), data: z.string().min(10).max(11_000_000), mime: z.string().max(60) });
+
+  app.post("/api/photo", async (req, reply) => {
+    const body = Media.safeParse(req.body);
+    if (!body.success || !/^image\/(jpeg|png|webp)$/.test(body.data.mime)) return reply.code(400).send({ error: "bad request" });
+    const conv = getConversation(body.data.conversationId);
+    if (!conv) return reply.code(404).send();
+    if (limited(conv.id)) return reply.code(429).send({ reply: "Давайте чуть помедленнее." });
+    const started = Date.now();
+    const { id, n, verdict } = await savePhoto(conv.id, Buffer.from(body.data.data, "base64"), body.data.mime);
+    emit({ conversationId: conv.id, kind: "step", text: verdict.ok ? `Проверила фото ${n}: подходит` : `Проверила фото ${n}: не подходит`, data: { tool: "check_photo", photo_id: id, ok: verdict.ok, problem: verdict.problem }, ms: Date.now() - started, status: verdict.ok ? "done" : "fail" });
+    try {
+      const text = await respond(makeCtx(conv.id), "(фото)", photoNote(n, verdict));
+      return { photoId: id, ok: verdict.ok, problem: verdict.problem, reply: text };
+    } catch (err) {
+      req.log.error(err);
+      return { photoId: id, ok: verdict.ok, problem: verdict.problem, reply: "Фото получила, но у меня сбой связи. Напишите ещё раз через минуту?" };
+    }
+  });
+
+  app.post("/api/voice", async (req, reply) => {
+    const body = Media.safeParse(req.body);
+    if (!body.success || !/^audio\//.test(body.data.mime)) return reply.code(400).send({ error: "bad request" });
+    const conv = getConversation(body.data.conversationId);
+    if (!conv) return reply.code(404).send();
+    if (limited(conv.id)) return reply.code(429).send({ reply: "Давайте чуть помедленнее." });
+    const started = Date.now();
+    emit({ conversationId: conv.id, kind: "avatar", text: "listening", data: { state: "listening" } });
+    const text = await transcribe(Buffer.from(body.data.data, "base64")).catch(() => "");
+    emit({ conversationId: conv.id, kind: "step", text: "Расшифровала голосовое", data: { tool: "transcribe" }, ms: Date.now() - started, status: text ? "done" : "fail" });
+    if (!text) return { transcript: "", reply: "Не расслышала. Запишите ещё раз или напишите текстом?" };
+    try {
+      return { transcript: text, reply: await respond(makeCtx(conv.id), text) };
+    } catch (err) {
+      req.log.error(err);
+      return { transcript: text, reply: "Ой, у меня сбой связи. Напишите ещё раз через минуту?" };
+    }
+  });
+
   app.post("/api/chat", async (req, reply) => {
     const body = z.object({ conversationId: z.string().uuid().nullish(), text: z.string().min(1).max(4000) }).safeParse(req.body);
+    // other JSON routes may be large (photos); chat text stays small
     if (!body.success) return reply.code(400).send({ error: "bad request" });
     const conv = ensureConversation("web", body.data.conversationId ?? undefined);
     if (limited(conv.id)) return reply.code(429).send({ conversationId: conv.id, reply: "Давай чуть помедленнее, я не успеваю 🙂" });
@@ -49,6 +99,7 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
     reply.raw.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     const send = (e: FeedEvent) => {
       if (e.conversationId !== id.data) return;
+      if (e.kind === "reply") return; // replies come in the HTTP response
       reply.raw.write(`data: ${mask(JSON.stringify(e))}\n\n`);
     };
     bus.on("feed", send);
