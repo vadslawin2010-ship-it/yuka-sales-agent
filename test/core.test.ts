@@ -69,3 +69,29 @@ describe("агент не управляет деньгами", () => {
     expect(res.ok).toBe(false);
   });
 });
+
+import { createHmac } from "node:crypto";
+import { verifyInitData } from "../src/tgauth.js";
+
+describe("вход в мини-приложение по подписи Telegram", () => {
+  const token = "123456:TEST-token";
+  const sign = (fields: Record<string, string>) => {
+    const check = Object.entries(fields).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}=${v}`).join("\n");
+    const secret = createHmac("sha256", "WebAppData").update(token).digest();
+    const hash = createHmac("sha256", secret).update(check).digest("hex");
+    return new URLSearchParams({ ...fields, hash }).toString();
+  };
+  const now = 1_800_000_000;
+  const fields = { auth_date: String(now - 10), query_id: "AAA", user: JSON.stringify({ id: 42, first_name: "Анна" }) };
+  it("правильная подпись — пользователь найден", () => {
+    expect(verifyInitData(sign(fields), token, 86400, now)?.id).toBe(42);
+  });
+  it("подделанный пользователь — отказ", () => {
+    const forged = sign(fields).replace(encodeURIComponent('"id":42'), encodeURIComponent('"id":43'));
+    expect(verifyInitData(forged, token, 86400, now)).toBeNull();
+  });
+  it("чужой токен и старые данные — отказ", () => {
+    expect(verifyInitData(sign(fields), "999:other", 86400, now)).toBeNull();
+    expect(verifyInitData(sign({ ...fields, auth_date: String(now - 90000) }), token, 86400, now)).toBeNull();
+  });
+});

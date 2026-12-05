@@ -11,6 +11,8 @@ import { getOrder } from "./payments/orders.js";
 import { photoNote, savePhoto, transcribe } from "./media/media.js";
 import { GREETING } from "./agent/prompt.js";
 import { emit } from "./events.js";
+import { config } from "./config.js";
+import { verifyInitData } from "./tgauth.js";
 
 const PUBLIC_DIR = join(fileURLToPath(new URL(".", import.meta.url)), "..", "public");
 
@@ -31,9 +33,17 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
   app.get("/api/health", async () => ({ ok: true, llm: llmConfigured() }));
 
   /** Opens (or resumes) a conversation before the first message, so the live feed can attach at once. */
-  app.post("/api/session", async (req) => {
-    const id = z.object({ conversationId: z.string().uuid().nullish() }).safeParse(req.body ?? {});
-    const conv = ensureConversation("web", id.success ? (id.data.conversationId ?? undefined) : undefined);
+  app.post("/api/session", async (req, reply) => {
+    const b = z.object({ conversationId: z.string().uuid().nullish(), initData: z.string().max(4096).nullish() }).safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "bad request" });
+    // Telegram Mini App: the conversation belongs to the Telegram user proven by the signed initData.
+    if (b.data.initData) {
+      const user = verifyInitData(b.data.initData, config.TELEGRAM_BOT_TOKEN);
+      if (!user) return reply.code(401).send({ error: "bad initData" });
+      const conv = ensureConversation("tg", undefined, String(user.id));
+      return { conversationId: conv.id, greeting: GREETING, llm: llmConfigured(), name: user.first_name ?? null };
+    }
+    const conv = ensureConversation("web", b.data.conversationId ?? undefined);
     return { conversationId: conv.id, greeting: GREETING, llm: llmConfigured() };
   });
 

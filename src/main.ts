@@ -28,5 +28,5 @@ setInterval(() => {
 }, 60_000);
 
 await startServer(makeCtx, config.PORT);
-startTelegram(makeCtx);
+await startTelegram();
 console.log(`Юка слушает ${config.PUBLIC_BASE_URL} · видео: ${config.VIDEO_BACKEND} · MCP: ${config.YOOKASSA_MCP_TOKEN ? "токен есть" : "НЕТ ТОКЕНА"}`);

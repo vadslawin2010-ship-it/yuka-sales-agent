@@ -31,7 +31,7 @@ function h(tag, attrs = {}, ...kids) {
 /** Mounts Yuka's chat into `root`. Returns an API for the demo page (feed hooks). */
 export function mountChat(root, opts = {}) {
   const ui = {};
-  const state = { cid: localStorage.getItem("yuka.c") || null, es: null, avatar: "idle", busyReq: 0, lastChips: null, progress: null, pay: new Map(), onEvent: opts.onEvent || (() => {}), firstAt: null };
+  const state = { cid: opts.initData ? null : localStorage.getItem("yuka.c") || null, es: null, avatar: "idle", busyReq: 0, lastChips: null, progress: null, pay: new Map(), onEvent: opts.onEvent || (() => {}), firstAt: null };
 
   ui.avatar = h("span", { class: "av" });
   ui.status = h("span", {}, STATUS.idle);
@@ -93,7 +93,7 @@ export function mountChat(root, opts = {}) {
       c = h("article", { class: "pay" },
         h("span", { class: "what" }, reminder ? "Ссылка на оплату ещё действует" : "Рилка · оплата заказа"),
         h("span", { class: "sum" }, rub(d.amount_rub)),
-        h("a", { class: "btn blue", href: d.url, target: "_blank", rel: "noopener" }, `Оплатить ${rub(d.amount_rub)}`, h("span", { html: ICON.out, style: "display:grid" })),
+        h("a", { class: "btn blue", href: d.url, target: "_blank", rel: "noopener", onclick: (ev) => { const tg = window.Telegram?.WebApp; if (tg?.openLink) { ev.preventDefault(); tg.openLink(d.url); } } }, `Оплатить ${rub(d.amount_rub)}`, h("span", { html: ICON.out, style: "display:grid" })),
         h("span", { class: "yk", html: `${ICON.lock} Оплата через ЮKassa · карта, СБП, SberPay` }),
       );
       state.pay.set(d.order_id, c);
@@ -221,9 +221,9 @@ export function mountChat(root, opts = {}) {
 
   (async () => {
     setAvatar("idle");
-    const r = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId: state.cid }) }).then((x) => x.json()).catch(() => null);
+    const r = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId: state.cid, initData: opts.initData || null }) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
     if (!r) return bubble("yuka", "Сервер недоступен. Обновите страницу чуть позже.");
-    state.cid = r.conversationId; localStorage.setItem("yuka.c", state.cid);
+    state.cid = r.conversationId; if (!opts.initData) localStorage.setItem("yuka.c", state.cid);
     listen();
     bubble("yuka", r.greeting);
     chips(["Хочу ролик по своей идее", "Покажите тренды", "Сколько стоит?"]);
