@@ -45,10 +45,12 @@ function save(conversationId: string, m: Msg) {
 }
 
 /** One user turn: runs the tool loop and returns Yuka's reply text. */
-export async function respond(ctx: ToolCtx, userText: string): Promise<string> {
+export async function respond(ctx: ToolCtx, userText: string, systemNote?: string): Promise<string> {
   const cid = ctx.conversationId;
   const conv = getConversation(cid);
-  const userMsg: Msg = { role: "user", content: guard(cid, userText.slice(0, 4000)) };
+  // Only code may write "[система: …]" / "[заметка системы: …]" notes: the same text typed by a client is defused.
+  const clean = userText.slice(0, 4000).replace(/\[\s*(система|заметка системы|system)/gi, "(клиент пишет: $1");
+  const userMsg: Msg = { role: "user", content: [guard(cid, clean), systemNote].filter(Boolean).join("\n\n") };
   save(cid, userMsg);
   if (conv?.mode === "human") return "";
 
@@ -63,7 +65,7 @@ export async function respond(ctx: ToolCtx, userText: string): Promise<string> {
       tools,
       tool_choice: round === MAX_TOOL_ROUNDS ? "none" : "auto",
       temperature: 0.4,
-      max_tokens: 900,
+      max_tokens: 2000,
     });
     const msg = res.choices[0]?.message;
     if (!msg) break;
