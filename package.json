@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "mcp:tools": "tsx scripts/mcp-tools.ts",
-    "mcp:smoke": "tsx scripts/mcp-smoke.ts"
+    "mcp:smoke": "tsx scripts/mcp-smoke.ts",
+    "llm:check": "tsx scripts/llm-check.ts"
   },
   "keywords": [],
   "author": "",
