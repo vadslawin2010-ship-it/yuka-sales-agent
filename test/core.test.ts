@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { priceSpec } from "../src/pricing/quote.js";
+import { buildReceipt, receiptTotal } from "../src/payments/receipt.js";
+import { ensureConversation } from "../src/db/db.js";
+import { runTool, type ToolCtx } from "../src/agent/tools.js";
+import { Payments, saveQuote } from "../src/payments/orders.js";
+import type { ShopBackend } from "../src/shop/backend.js";
+
+const one = [{ id: "a", photo_hint: "лицо крупно" }];
+const two = [...one, { id: "b", photo_hint: "второе лицо" }];
+
+describe("цена считается кодом", () => {
+  it("якорь Рилки: 10 с = 290 / 690", () => {
+    expect(priceSpec({ duration_s: 10, quality: "sd", people: one, shots: 1 }).total).toBe(290);
+    expect(priceSpec({ duration_s: 10, quality: "hd", people: one, shots: 1 }).total).toBe(690);
+  });
+  it("второй человек и сцены добавляются, есть вариант дешевле", () => {
+    const q = priceSpec({ duration_s: 15, quality: "hd", people: two, shots: 2 });
+    expect(q.total).toBe(1390); // 1035→ +200 +150 = 1385 → 1390
+    expect(q.cheaper!.total).toBeLessThan(q.total);
+  });
+  it("границы 290…2990", () => {
+    expect(priceSpec({ duration_s: 4, quality: "sd", people: one, shots: 1 }).total).toBe(290);
+    expect(priceSpec({ duration_s: 30, quality: "hd", people: two, shots: 3 }).total).toBe(2570); // 2070+200+300
+  });
+});
+
+describe("чек", () => {
+  it("сумма позиций равна сумме платежа", () => {
+    const items = [{ description: "ролик", unitRub: 690, quantity: 1 }];
+    const r = buildReceipt("a@b.ru", items) as { items: { amount: { value: string } }[] };
+    expect(receiptTotal(items)).toBe(690);
+    expect(r.items[0]!.amount.value).toBe("690.00");
+  });
+});
+
+const fakeShop: ShopBackend = { listTrends: async () => [], startVideo: async () => ({ id: "x", status: "queued" }), videoStatus: async () => ({ id: "x", status: "done" }) };
+const calls: string[] = [];
+const fakeMcp = { call: async (tool: string) => { calls.push(tool); return { id: "pay1", status: "pending", confirmation: { confirmation_url: "https://yoomoney.ru/x" } }; } } as any;
+
+describe("агент не управляет деньгами", () => {
+  const conv = ensureConversation("web");
+  const ctx: ToolCtx = { conversationId: conv.id, payments: new Payments(fakeMcp, fakeShop), shop: fakeShop };
+
+  it("сумму в checkout передать нельзя — лишнее поле отбрасывается, сумма из предложения", async () => {
+    const q = saveQuote({ conversation_id: conv.id, kind: "trend", ref: "t", title: "тест", total_rub: 290, lines: "[]" });
+    const res = await runTool("checkout", JSON.stringify({ quote_id: q.id, email: "A@B.ru", amount: 1 }), ctx);
+    expect(res.ok).toBe(true);
+    expect(res.amount_rub).toBe(290);
+  });
+  it("повторный checkout не создаёт второй платёж", async () => {
+    const q = saveQuote({ conversation_id: conv.id, kind: "trend", ref: "t", title: "тест", total_rub: 490, lines: "[]" });
+    calls.length = 0;
+    await runTool("checkout", JSON.stringify({ quote_id: q.id, email: "a@b.ru" }), ctx);
+    await runTool("checkout", JSON.stringify({ quote_id: q.id, email: "a@b.ru" }), ctx);
+    expect(calls.filter((c) => c === "create_payment")).toHaveLength(1);
+  });
+  it("чужое или выдуманное предложение не оплачивается", async () => {
+    const other = ensureConversation("web");
+    const q = saveQuote({ conversation_id: other.id, kind: "trend", ref: "t", title: "чужое", total_rub: 10, lines: "[]" });
+    expect((await runTool("checkout", JSON.stringify({ quote_id: q.id, email: "a@b.ru" }), ctx)).ok).toBe(false);
+  });
+  it("модерация режет запрещённые идеи", async () => {
+    const res = await runTool("draft_video_spec", JSON.stringify({ scene: "Путин танцует на Красной площади", people: one, duration_s: 10, quality: "sd", shots: 1, prompt: "Putin dancing on the Red Square at night" }), ctx);
+    expect(res.ok).toBe(false);
+  });
+  it("в паспорт нельзя положить цену", async () => {
+    const res = await runTool("draft_video_spec", JSON.stringify({ scene: "Я катаюсь на коньках в парке", people: one, duration_s: 10, quality: "sd", shots: 1, prompt: "A person ice skating in a snowy park at dusk", price: 10 }), ctx);
+    expect(res.ok).toBe(false);
+  });
+});

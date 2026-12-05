@@ -1,0 +1,173 @@
+import type OpenAI from "openai";
+import { z } from "zod";
+import { db, getConversation, newId, now, setConversation } from "../db/db.js";
+import { emit } from "../events.js";
+import { getOrder, saveQuote, type OrderRow, type Payments } from "../payments/orders.js";
+import { priceSpec, VideoSpec } from "../pricing/quote.js";
+import type { ShopBackend } from "../shop/backend.js";
+
+export interface ToolCtx {
+  conversationId: string;
+  payments: Payments;
+  shop: ShopBackend;
+}
+
+type Result = Record<string, unknown> & { ok: boolean };
+
+type ToolDef = {
+  description: string;
+  params: z.ZodTypeAny;
+  run: (args: any, ctx: ToolCtx) => Promise<Result>;
+  label: string; // human text for the activity feed
+};
+
+/** Content we never generate. Checked by code on the passport, in addition to the prompt rule. */
+const FORBIDDEN = [
+  /путин|зеленск|трамп|байден|навальн|politic/i,
+  /обнаж|голая|голый|секс|эрот|nude|naked|porn/i,
+  /убий|кровь|расстрел|взрыв|теракт|gore|blood|kill/i,
+  /реб[её]н(ок|ка) один|ребенок без|child alone|minor/i,
+];
+
+function moderation(text: string): string | null {
+  const hit = FORBIDDEN.find((r) => r.test(text));
+  return hit ? "Такой ролик Рилка не делает (знаменитости и политики, нагота, насилие, дети без взрослых). Предложи клиенту другую идею." : null;
+}
+
+export const TOOLS: Record<string, ToolDef> = {
+  get_catalog: {
+    label: "Смотрю тренды Рилки",
+    description: "Список готовых трендов Рилки: slug, название, цена от, длительность, сколько фото нужно.",
+    params: z.object({}),
+    async run(_a, ctx) {
+      const trends = await ctx.shop.listTrends();
+      return {
+        ok: true,
+        trends: trends.slice(0, 20).map((t) => ({ slug: t.slug, title: t.title, about: t.teaser.slice(0, 140), price_from_rub: t.priceRub, duration_s: t.durationS, photos: t.photos.length })),
+      };
+    },
+  },
+
+  quote_trend: {
+    label: "Считаю цену тренда",
+    description: "Посчитать цену готового тренда. Возвращает quote_id для оплаты.",
+    params: z.object({ slug: z.string().max(80) }),
+    async run(a, ctx) {
+      const t = (await ctx.shop.listTrends()).find((x) => x.slug === a.slug);
+      if (!t) return { ok: false, hint: "Такого тренда нет. Вызови get_catalog и выбери slug из списка." };
+      const q = saveQuote({ conversation_id: ctx.conversationId, kind: "trend", ref: t.slug, title: `тренд «${t.title}»`, total_rub: t.priceRub, lines: JSON.stringify([{ label: t.title, rub: t.priceRub }]) });
+      emit({ conversationId: ctx.conversationId, kind: "decision", text: `Цена по прайсу Рилки: ${t.priceRub} ₽`, data: { quote_id: q.id } });
+      return { ok: true, quote_id: q.id, title: t.title, total_rub: t.priceRub, photos_needed: t.photos.map((p) => p.label) };
+    },
+  },
+
+  draft_video_spec: {
+    label: "Собираю паспорт ролика",
+    description:
+      "Сохранить паспорт ролика с нуля. Цены в паспорте нет. prompt — подробное описание для видеонейросети на английском (сцена, движение камеры, свет, действие людей).",
+    params: VideoSpec,
+    async run(a, ctx) {
+      const spec = VideoSpec.parse(a);
+      const bad = moderation(`${spec.scene} ${spec.prompt} ${spec.style}`);
+      if (bad) {
+        emit({ conversationId: ctx.conversationId, kind: "security", text: "Идея не прошла модерацию", status: "fail" });
+        return { ok: false, hint: bad };
+      }
+      const id = newId();
+      db.prepare("INSERT INTO specs (id, conversation_id, spec, created_at) VALUES (?, ?, ?, ?)").run(id, ctx.conversationId, JSON.stringify(spec), now());
+      return { ok: true, spec_id: id, people: spec.people.length, duration_s: spec.duration_s, quality: spec.quality, shots: spec.shots };
+    },
+  },
+
+  quote_video: {
+    label: "Считаю цену ролика по формуле",
+    description: "Посчитать цену ролика с нуля по сохранённому паспорту. Возвращает quote_id, итог, из чего сложилась цена и вариант дешевле.",
+    params: z.object({ spec_id: z.string().uuid() }),
+    async run(a, ctx) {
+      const row = db.prepare("SELECT spec FROM specs WHERE id = ? AND conversation_id = ?").get(a.spec_id, ctx.conversationId) as { spec: string } | undefined;
+      if (!row) return { ok: false, hint: "Паспорт не найден. Сначала вызови draft_video_spec." };
+      const spec = VideoSpec.parse(JSON.parse(row.spec));
+      const quote = priceSpec(spec);
+      const title = `ролик с нуля, ${spec.duration_s} с`;
+      const q = saveQuote({ conversation_id: ctx.conversationId, kind: "spec", ref: a.spec_id, title, total_rub: quote.total, lines: JSON.stringify(quote.lines) });
+      emit({ conversationId: ctx.conversationId, kind: "decision", text: `Цена по формуле: ${quote.total} ₽`, data: { quote_id: q.id, lines: quote.lines } });
+      return { ok: true, quote_id: q.id, total_rub: quote.total, lines: quote.lines, cheaper: quote.cheaper ?? null };
+    },
+  },
+
+  checkout: {
+    label: "Готовлю оплату",
+    description: "Создать оплату в ЮKassa по quote_id. Нужна почта клиента для чека. Сумму не передавай — она берётся из предложения.",
+    params: z.object({ quote_id: z.string().uuid(), email: z.string().max(120) }),
+    async run(a, ctx) {
+      const email = a.email.trim().toLowerCase();
+      const res = await ctx.payments.checkout(ctx.conversationId, a.quote_id, email);
+      if (!res.ok) return res;
+      setConversation(ctx.conversationId, { email, stage: "payment" });
+      emit({ conversationId: ctx.conversationId, kind: "order", text: "Ссылка на оплату", data: payCard(res.order) });
+      return { ok: true, order_id: res.order.id, amount_rub: res.order.amount_rub, status: res.order.status, note: "Карточка с кнопкой оплаты уже показана клиенту." };
+    },
+  },
+
+  check_payment: {
+    label: "Проверяю оплату",
+    description: "Статус последнего заказа клиента: pending (ждём оплату), paid (оплачено, ролик делается), delivered (ролик готов), canceled.",
+    params: z.object({ order_id: z.string().uuid().optional() }),
+    async run(a, ctx) {
+      const order = (a.order_id ? getOrder(a.order_id) : undefined) ??
+        (db.prepare("SELECT * FROM orders WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1").get(ctx.conversationId) as OrderRow | undefined);
+      if (!order || order.conversation_id !== ctx.conversationId) return { ok: false, hint: "Заказов в этом разговоре нет." };
+      return { ok: true, order_id: order.id, status: order.status, amount_rub: order.amount_rub, video_ready: Boolean(order.video_url), receipt: Boolean(order.receipt_fd) };
+    },
+  },
+
+  call_human: {
+    label: "Зову человека",
+    description: "Передать разговор живому менеджеру Рилки.",
+    params: z.object({ reason: z.string().max(300) }),
+    async run(a, ctx) {
+      setConversation(ctx.conversationId, { mode: "human" });
+      emit({ conversationId: ctx.conversationId, kind: "decision", text: "Передала разговор менеджеру", data: { reason: a.reason } });
+      return { ok: true, note: "Менеджер подключится. Скажи клиенту, что человек скоро ответит." };
+    },
+  },
+};
+
+export function payCard(order: OrderRow) {
+  return { order_id: order.id, amount_rub: order.amount_rub, url: order.confirmation_url, status: order.status };
+}
+
+export function toolSpecs(): OpenAI.Chat.Completions.ChatCompletionTool[] {
+  return Object.entries(TOOLS).map(([name, t]) => ({
+    type: "function",
+    function: { name, description: t.description, parameters: z.toJSONSchema(t.params, { target: "draft-7" }) as Record<string, unknown> },
+  }));
+}
+
+export async function runTool(name: string, rawArgs: string, ctx: ToolCtx): Promise<Result> {
+  const tool = TOOLS[name];
+  if (!tool) return { ok: false, hint: `Инструмента ${name} нет.` };
+  let args: unknown;
+  try {
+    args = JSON.parse(rawArgs || "{}");
+  } catch {
+    return { ok: false, hint: "Аргументы не JSON. Повтори вызов." };
+  }
+  const parsed = tool.params.safeParse(args);
+  if (!parsed.success) {
+    return { ok: false, hint: "Неверные аргументы: " + parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") };
+  }
+  if (getConversation(ctx.conversationId)?.mode === "human" && name !== "check_payment") {
+    return { ok: false, hint: "Разговор у менеджера, просто ответь вежливо." };
+  }
+  const started = now();
+  emit({ conversationId: ctx.conversationId, kind: "step", text: tool.label, data: { tool: name }, status: "running" });
+  try {
+    const res = await tool.run(parsed.data, ctx);
+    emit({ conversationId: ctx.conversationId, kind: "step", text: tool.label, data: { tool: name }, ms: now() - started, status: res.ok ? "done" : "fail" });
+    return res;
+  } catch (err) {
+    emit({ conversationId: ctx.conversationId, kind: "step", text: tool.label, data: { tool: name, error: String(err).slice(0, 200) }, ms: now() - started, status: "fail" });
+    return { ok: false, hint: "Техническая ошибка. Извинись и предложи позвать человека." };
+  }
+}
