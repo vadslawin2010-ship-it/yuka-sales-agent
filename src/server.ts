@@ -28,9 +28,9 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
   app.get("/api/health", async () => ({ ok: true, llm: llmConfigured() }));
 
   app.post("/api/chat", async (req, reply) => {
-    const body = z.object({ conversationId: z.string().uuid().optional(), text: z.string().min(1).max(4000) }).safeParse(req.body);
+    const body = z.object({ conversationId: z.string().uuid().nullish(), text: z.string().min(1).max(4000) }).safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: "bad request" });
-    const conv = ensureConversation("web", body.data.conversationId);
+    const conv = ensureConversation("web", body.data.conversationId ?? undefined);
     if (limited(conv.id)) return reply.code(429).send({ conversationId: conv.id, reply: "Давай чуть помедленнее, я не успеваю 🙂" });
     if (!llmConfigured()) return { conversationId: conv.id, reply: "Я ещё не подключена к модели — заполни LLM_* в .env." };
     try {
