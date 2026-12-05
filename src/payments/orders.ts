@@ -119,7 +119,7 @@ export class Payments {
       const order = getOrder(orderId);
       if (!order || !order.payment_id || order.status !== "pending") return;
       try {
-        const p = await this.mcp.call<Payment>("get_payment", { payment_id: order.payment_id });
+        const p = await this.mcp.call<Payment>("get_payment", { id: order.payment_id });
         // The hackathon MCP has no metadata: the order is bound by payment_id stored on our side.
         if (p.status === "succeeded" && p.id === order.payment_id && Number(p.amount?.value) === order.amount_rub) {
           await this.onPaid(order);
@@ -130,8 +130,9 @@ export class Payments {
           emit({ conversationId: order.conversation_id, kind: "order", text: "Оплата не прошла", data: { order_id: orderId, reason: p.cancellation_details?.reason }, status: "fail" });
           return;
         }
-      } catch {
-        /* transient: try again on next tick */
+      } catch (err) {
+        // transient network errors are retried; a validation error would repeat forever, so make it visible
+        console.error(`[payments] get_payment failed for order ${orderId}:`, String(err).slice(0, 300));
       }
       const age = now() - startedAt;
       if (age > 60 * 60_000) return;
