@@ -1,0 +1,32 @@
+import "dotenv/config";
+import { z } from "zod";
+
+const Env = z.object({
+  YOOKASSA_MCP_URL: z.string().url().default("https://mcp.yookassa.ru/hackathon"),
+  YOOKASSA_MCP_TOKEN: z.string().default(""),
+  LLM_BASE_URL: z.string().default(""),
+  LLM_API_KEY: z.string().default(""),
+  LLM_MODEL: z.string().default(""),
+  LLM_VISION_MODEL: z.string().default(""),
+  TELEGRAM_BOT_TOKEN: z.string().default(""),
+  MANAGER_CHAT_ID: z.string().default(""),
+  RILKA_BASE_URL: z.string().url().default("https://rilka.ru"),
+  RILKA_AGENT_SECRET: z.string().default(""),
+  VIDEO_BACKEND: z.enum(["fake", "rilka"]).default("fake"),
+  PORT: z.coerce.number().int().default(8787),
+  PUBLIC_BASE_URL: z.string().url().default("http://localhost:8787"),
+  APP_SECRET: z.string().default(""),
+  REMINDER_MINUTES: z.coerce.number().positive().default(15),
+});
+
+export const config = Env.parse(process.env);
+export type Config = typeof config;
+
+/** Throws a readable error when a required secret is missing. */
+export function requireEnv<K extends keyof Config>(key: K): NonNullable<Config[K]> {
+  const v = config[key];
+  if (v === "" || v === undefined || v === null) {
+    throw new Error(`Не задана переменная окружения ${String(key)} (см. .env.example)`);
+  }
+  return v as NonNullable<Config[K]>;
+}
