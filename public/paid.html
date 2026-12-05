@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Рилка — проверяем оплату</title>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/yuka.css" />
+<style>
+  .box { max-width: 440px; margin: 12vh auto; background: #fff; border-radius: 20px; padding: 32px; text-align: center; }
+  .box h1 { font-size: 24px; margin: 0 0 8px; }
+  .box p { color: var(--ink-2); margin: 0 0 20px; }
+  .box a { display: inline-block; background: var(--ink); color: #fff; text-decoration: none; padding: 12px 22px; border-radius: 999px; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1 id="h">Проверяем оплату…</h1>
+  <p id="p">Юка спрашивает у ЮKassa статус платежа. Обычно это несколько секунд.</p>
+  <a href="/">Вернуться в чат</a>
+</div>
+<script>
+  const id = new URLSearchParams(location.search).get("order");
+  async function tick() {
+    if (!id) return;
+    const r = await fetch(`/api/order/${encodeURIComponent(id)}`);
+    if (!r.ok) return;
+    const o = await r.json();
+    if (o.status === "paid" || o.status === "delivered") {
+      document.getElementById("h").textContent = "Оплата прошла ✓";
+      document.getElementById("p").textContent = o.status === "delivered" ? "Ролик уже готов — он в чате." : "Ролик делается, он появится в чате.";
+      return;
+    }
+    if (o.status === "canceled") {
+      document.getElementById("h").textContent = "Оплата не прошла";
+      document.getElementById("p").textContent = "Вернись в чат — Юка пришлёт новую ссылку.";
+      return;
+    }
+    setTimeout(tick, 2000);
+  }
+  tick();
+</script>
+</body>
+</html>

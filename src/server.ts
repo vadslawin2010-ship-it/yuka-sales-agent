@@ -1,0 +1,87 @@
+import Fastify from "fastify";
+import fastifyStatic from "@fastify/static";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { z } from "zod";
+import { db, ensureConversation, getConversation } from "./db/db.js";
+import { bus, mask, type FeedEvent } from "./events.js";
+import { respond, llmConfigured } from "./agent/loop.js";
+import type { ToolCtx } from "./agent/tools.js";
+import { getOrder } from "./payments/orders.js";
+
+const PUBLIC_DIR = join(fileURLToPath(new URL(".", import.meta.url)), "..", "public");
+
+// per-conversation rate limit: 12 messages per minute
+const hits = new Map<string, number[]>();
+function limited(id: string) {
+  const t = Date.now();
+  const arr = (hits.get(id) ?? []).filter((x) => t - x < 60_000);
+  arr.push(t);
+  hits.set(id, arr);
+  return arr.length > 12;
+}
+
+export async function startServer(makeCtx: (conversationId: string) => ToolCtx, port: number) {
+  const app = Fastify({ logger: { level: "warn" }, bodyLimit: 64 * 1024 });
+  await app.register(fastifyStatic, { root: PUBLIC_DIR });
+
+  app.get("/api/health", async () => ({ ok: true, llm: llmConfigured() }));
+
+  app.post("/api/chat", async (req, reply) => {
+    const body = z.object({ conversationId: z.string().uuid().optional(), text: z.string().min(1).max(4000) }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: "bad request" });
+    const conv = ensureConversation("web", body.data.conversationId);
+    if (limited(conv.id)) return reply.code(429).send({ conversationId: conv.id, reply: "Давай чуть помедленнее, я не успеваю 🙂" });
+    if (!llmConfigured()) return { conversationId: conv.id, reply: "Я ещё не подключена к модели — заполни LLM_* в .env." };
+    try {
+      const text = await respond(makeCtx(conv.id), body.data.text);
+      return { conversationId: conv.id, reply: text };
+    } catch (err) {
+      req.log.error(err);
+      return { conversationId: conv.id, reply: "Ой, у меня сбой связи. Напиши ещё раз через минуту?" };
+    }
+  });
+
+  /** Live activity feed for one conversation (SSE). */
+  app.get("/api/feed", (req, reply) => {
+    const id = z.string().uuid().safeParse((req.query as Record<string, string>).c);
+    if (!id.success || !getConversation(id.data)) return reply.code(404).send();
+    reply.raw.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+    const send = (e: FeedEvent) => {
+      if (e.conversationId !== id.data) return;
+      reply.raw.write(`data: ${mask(JSON.stringify(e))}\n\n`);
+    };
+    bus.on("feed", send);
+    const ping = setInterval(() => reply.raw.write(": ping\n\n"), 20_000);
+    req.raw.on("close", () => {
+      clearInterval(ping);
+      bus.off("feed", send);
+    });
+  });
+
+  app.get("/api/order/:id", async (req, reply) => {
+    const o = getOrder((req.params as { id: string }).id);
+    if (!o) return reply.code(404).send();
+    return { id: o.id, status: o.status, amount_rub: o.amount_rub, video_url: o.video_url, receipt: Boolean(o.receipt_fd) };
+  });
+
+  /** Return page after YooKassa. Status is decided by polling get_payment, not by this page. */
+  app.get("/paid", async (_req, reply) => reply.sendFile("paid.html"));
+
+  /** Owner metrics for the slide/benchmark. */
+  app.get("/api/metrics", async () => {
+    const q = (sql: string) => db.prepare(sql).get() as Record<string, number>;
+    return {
+      conversations: q("SELECT COUNT(*) n FROM conversations").n,
+      orders: q("SELECT COUNT(*) n FROM orders").n,
+      paid: q("SELECT COUNT(*) n FROM orders WHERE status IN ('paid','delivered')").n,
+      delivered: q("SELECT COUNT(*) n FROM orders WHERE status = 'delivered'").n,
+      median_idea_to_link_s: null,
+      mcp_calls: q("SELECT COUNT(*) n FROM events WHERE kind = 'mcp'").n,
+      security_events: q("SELECT COUNT(*) n FROM events WHERE kind = 'security'").n,
+    };
+  });
+
+  await app.listen({ port, host: "0.0.0.0" });
+  return app;
+}

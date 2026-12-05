@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Юка — ИИ-агент Рилки</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/yuka.css" />
+</head>
+<body>
+<main class="page">
+  <header class="top">
+    <div class="brand"><span class="logo">Рилка</span><span class="x">×</span><span class="yk">ЮKassa</span></div>
+    <p class="lead">Юка собирает ролик по описанию, считает цену и принимает оплату.<br />Справа видно, что она делает и какие запросы идут в ЮKassa.</p>
+  </header>
+
+  <section class="stage">
+    <div class="chat" id="chat">
+      <div class="chat-head">
+        <div class="avatar" id="avatar" aria-hidden="true"><span></span></div>
+        <div>
+          <div class="name">Юка</div>
+          <div class="sub" id="status">на связи</div>
+        </div>
+        <button class="human" id="human" type="button">Позвать человека</button>
+      </div>
+      <div class="msgs" id="msgs" aria-live="polite"></div>
+      <div class="chips" id="chips">
+        <button type="button">Хочу ролик с нуля</button>
+        <button type="button">Покажи тренды</button>
+        <button type="button">Сколько стоит ролик?</button>
+      </div>
+      <form class="composer" id="form">
+        <input id="input" autocomplete="off" placeholder="Напиши, какой ролик хочешь…" maxlength="2000" />
+        <button type="submit" aria-label="Отправить">→</button>
+      </form>
+    </div>
+
+    <aside class="machine" id="machine">
+      <div class="m-head"><span class="dot"></span>Что делает Юка</div>
+      <ol class="feed" id="feed"><li class="idle">Жду первое сообщение…</li></ol>
+      <div class="m-foot">Цена считается кодом · деньги только через ЮKassa MCP · ролик после <code>get_payment = succeeded</code></div>
+    </aside>
+  </section>
+</main>
+<script src="/yuka.js" type="module"></script>
+</body>
+</html>
