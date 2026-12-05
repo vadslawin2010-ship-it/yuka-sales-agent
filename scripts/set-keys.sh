@@ -28,6 +28,18 @@ PY
   echo "  ✓ $key записан"
 }
 
+if [ "${1:-}" = "mcp" ]; then
+  echo "Вставь токен MCP хакатона и нажми Enter (на экране он не виден)."
+  ask YOOKASSA_MCP_TOKEN "Токен MCP хакатона ЮKassa"
+  echo "Проверяю токен…"
+  if npm run -s mcp:tools >/tmp/yuka-mcp-check.log 2>&1; then
+    echo "✓ Токен работает. Инструменты MCP:"; grep -E '^(Инструментов|- )' /tmp/yuka-mcp-check.log | cut -d: -f1
+  else
+    echo "✗ ЮKassa не приняла токен:"; grep -oE '"description" ?: ?"[^"]+"' /tmp/yuka-mcp-check.log | head -1
+  fi
+  rm -f /tmp/yuka-mcp-check.log
+  exit 0
+fi
 echo "Вставляй значение и жми Enter. Ключи на экране не видны. Пусто + Enter — пропустить."
 ask YOOKASSA_MCP_TOKEN "1/4 Токен MCP хакатона ЮKassa"
 ask LLM_BASE_URL       "2/4 Адрес API VseLLM (например https://.../v1)" no

@@ -1,4 +1,3 @@
-import { config } from "../config.js";
 import { db, newId, now } from "../db/db.js";
 import { emit } from "../events.js";
 import { YooKassaMcp, McpToolError } from "../mcp/yookassa.js";
@@ -36,8 +35,8 @@ type Payment = {
   id: string;
   status: "pending" | "waiting_for_capture" | "succeeded" | "canceled";
   amount?: { value: string };
+  confirmation_url?: string;
   confirmation?: { confirmation_url?: string };
-  metadata?: Record<string, string>;
   cancellation_details?: { reason?: string };
 };
 
@@ -99,12 +98,9 @@ export class Payments {
       const payment = await this.mcp.call<Payment>("create_payment", {
         amount: { value: rub(quote.total_rub), currency: "RUB" },
         description: `Рилка: ${quote.title}`.slice(0, 128),
-        confirmation: { type: "redirect", return_url: `${config.PUBLIC_BASE_URL}/paid?order=${orderId}` },
-        capture: true,
-        metadata: { order_id: orderId, conversation_id: conversationId, source: "yuka" },
         receipt: buildReceipt(email, [{ description: `Рилка: ${quote.title}`, unitRub: quote.total_rub, quantity: 1 }]),
       });
-      const url = payment.confirmation?.confirmation_url ?? null;
+      const url = payment.confirmation_url ?? payment.confirmation?.confirmation_url ?? null;
       db.prepare("UPDATE orders SET status = 'pending', payment_id = ?, confirmation_url = ? WHERE id = ?").run(payment.id, url, orderId);
       emit({ conversationId, kind: "mcp", text: "Платёж создан", data: { tool: "create_payment", payment_id: payment.id, amount: quote.total_rub }, ms: now() - started, status: "done" });
       this.watch(orderId);
@@ -124,7 +120,8 @@ export class Payments {
       if (!order || !order.payment_id || order.status !== "pending") return;
       try {
         const p = await this.mcp.call<Payment>("get_payment", { payment_id: order.payment_id });
-        if (p.status === "succeeded" && Number(p.amount?.value) === order.amount_rub && p.metadata?.order_id === orderId) {
+        // The hackathon MCP has no metadata: the order is bound by payment_id stored on our side.
+        if (p.status === "succeeded" && p.id === order.payment_id && Number(p.amount?.value) === order.amount_rub) {
           await this.onPaid(order);
           return;
         }

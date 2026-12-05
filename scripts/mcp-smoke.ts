@@ -1,6 +1,5 @@
 // Creates ONE test payment with a receipt in the hackathon test shop and prints id/status/link.
 // Run only against the hackathon test shop.
-import { randomUUID } from "node:crypto";
 import { config, requireEnv } from "../src/config.js";
 import { YooKassaMcp } from "../src/mcp/yookassa.js";
 import { buildReceipt } from "../src/payments/receipt.js";
@@ -12,9 +11,6 @@ const items = [{ description: "Рилка: ролик «Новогодний т�
 const res = await mcp.call("create_payment", {
   amount: { value: "290.00", currency: "RUB" },
   description: "Рилка: ролик «Новогодний тост» (тест Юки)",
-  confirmation: { type: "redirect", return_url: config.PUBLIC_BASE_URL },
-  capture: true,
-  metadata: { order_id: randomUUID(), source: "yuka-smoke" },
   receipt: buildReceipt("buyer@example.com", items),
 });
 console.log(JSON.stringify(res, null, 2));

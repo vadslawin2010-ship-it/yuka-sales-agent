@@ -36,7 +36,7 @@ describe("чек", () => {
 
 const fakeShop: ShopBackend = { listTrends: async () => [], startVideo: async () => ({ id: "x", status: "queued" }), videoStatus: async () => ({ id: "x", status: "done" }) };
 const calls: string[] = [];
-const fakeMcp = { call: async (tool: string) => { calls.push(tool); return { id: "pay1", status: "pending", confirmation: { confirmation_url: "https://yoomoney.ru/x" } }; } } as any;
+const fakeMcp = { call: async (tool: string) => { calls.push(tool); return { id: "pay1", status: "pending", confirmation_url: "https://yoomoney.ru/x" }; } } as any;
 
 describe("агент не управляет деньгами", () => {
   const conv = ensureConversation("web");
