@@ -8,6 +8,7 @@ const Env = z.object({
   LLM_API_KEY: z.string().default(""),
   LLM_MODEL: z.string().default(""),
   LLM_VISION_MODEL: z.string().default(""),
+  LLM_STT_MODEL: z.string().default("google/gemini-3.1-flash-lite"),
   TELEGRAM_BOT_TOKEN: z.string().default(""),
   MANAGER_CHAT_ID: z.string().default(""),
   RILKA_BASE_URL: z.string().url().default("https://rilka.ru"),
