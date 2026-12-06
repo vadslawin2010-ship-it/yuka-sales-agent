@@ -14,6 +14,7 @@ import { emit } from "./events.js";
 import { config } from "./config.js";
 import { verifyInitData } from "./tgauth.js";
 import { registerRilka } from "./rilka.js";
+import { checkAdminToken, requestView, type Manager } from "./manager.js";
 
 const PUBLIC_DIR = join(fileURLToPath(new URL(".", import.meta.url)), "..", "public");
 
@@ -27,7 +28,7 @@ function limited(id: string) {
   return arr.length > 12;
 }
 
-export async function startServer(makeCtx: (conversationId: string) => ToolCtx, port: number) {
+export async function startServer(makeCtx: (conversationId: string) => ToolCtx, port: number, manager?: Manager) {
   const app = Fastify({ logger: { level: "warn" }, bodyLimit: 12 * 1024 * 1024 });
   await app.register(fastifyStatic, { root: PUBLIC_DIR });
   await registerRilka(app);
@@ -63,6 +64,23 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
     if (!getConversation(b.data.conversationId)) return reply.code(404).send();
     const res = await requote(makeCtx(b.data.conversationId), b.data.quote_id, { duration_s: b.data.duration_s, quality: b.data.quality });
     return res;
+  });
+
+  /** Owner's admin page: opens only with the signed link from the owner's Telegram notification. */
+  app.get("/api/admin/request/:id", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const t = (req.query as Record<string, string>).t ?? "";
+    if (!checkAdminToken(id, t)) return reply.code(403).send({ error: "forbidden" });
+    const view = requestView(id);
+    if (!view) return reply.code(404).send();
+    return { ...view, day: manager ? await manager.daySummary() : null };
+  });
+  app.post("/api/admin/request/:id/decide", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const b = z.object({ t: z.string().max(64), action: z.enum(["refund", "decline", "close"]) }).safeParse(req.body ?? {});
+    if (!b.success || !checkAdminToken(id, b.data.t)) return reply.code(403).send({ error: "forbidden" });
+    if (!manager) return reply.code(503).send({ error: "no manager" });
+    return manager.decide(id, b.data.action);
   });
 
   /** Start screen of the Mini App: unfinished videos of this Telegram user. */

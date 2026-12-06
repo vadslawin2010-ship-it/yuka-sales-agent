@@ -6,12 +6,14 @@ import { Payments, type OrderRow } from "./payments/orders.js";
 import { makeShopBackend } from "./shop/backend.js";
 import { startServer } from "./server.js";
 import { startTelegram } from "./telegram.js";
+import { Manager } from "./manager.js";
 
 const mcp = new YooKassaMcp(config.YOOKASSA_MCP_URL, config.YOOKASSA_MCP_TOKEN, (e) =>
   console.log(`[mcp] ${e.tool} ${e.ok ? "ok" : "FAIL"} ${e.ms}ms${e.error ? " " + e.error.slice(0, 200) : ""}`),
 );
 const shop = makeShopBackend();
 const payments = new Payments(mcp, shop);
+const manager = new Manager(mcp);
 const makeCtx = (conversationId: string) => ({ conversationId, payments, shop });
 
 // resume polling for payments that were pending when the process restarted
@@ -27,6 +29,6 @@ setInterval(() => {
   }
 }, 60_000);
 
-await startServer(makeCtx, config.PORT);
-await startTelegram();
+await startServer(makeCtx, config.PORT, manager);
+await startTelegram(manager);
 console.log(`ЮKа слушает ${config.PUBLIC_BASE_URL} · видео: ${config.VIDEO_BACKEND} · MCP: ${config.YOOKASSA_MCP_TOKEN ? "токен есть" : "НЕТ ТОКЕНА"}`);

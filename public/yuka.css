@@ -361,3 +361,7 @@ html[data-theme="dark"] .chat { box-shadow: none; }
 .slot.check { border-style: solid; border-color: var(--cyan); }
 .voice .slots { margin-top: 4px; }
 .voice .slot { background: rgba(255, 255, 255, 0.06); color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+
+/* refund approved by the owner */
+.refund { align-self: stretch; display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 20px; background: var(--surface); box-shadow: 0 0 0 2px var(--lime); font-size: 14px; color: var(--ink-2); animation: rise 0.22s ease-out; }
+.refund b { font-size: 16px; color: var(--ink); }

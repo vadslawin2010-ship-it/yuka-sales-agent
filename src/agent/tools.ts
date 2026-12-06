@@ -5,6 +5,7 @@ import { avatar, emit } from "../events.js";
 import { getOrder, saveQuote, type OrderRow, type Payments } from "../payments/orders.js";
 import { priceSpec, VideoSpec } from "../pricing/quote.js";
 import type { ShopBackend } from "../shop/backend.js";
+import { fileRequest } from "../manager.js";
 import { reviseScreenplay, writeScreenplay, type DirectorInput, type Screenplay } from "./director.js";
 
 export interface ToolCtx {
@@ -177,15 +178,27 @@ export const TOOLS: Record<string, ToolDef> = {
     },
   },
 
+  request_refund: {
+    label: "Передаю возврат владельцу",
+    description: "Клиент просит вернуть деньги за оплаченный ролик. Создаёт запрос владельцу: он посмотрит заказ и решит, деньги вернёт ЮKassa. Сама возврат не обещай и не делай. reason — что не так, словами клиента, коротко (без номеров заказа и статусов: их владелец видит сам).",
+    params: z.object({ reason: z.string().min(2).max(300) }),
+    async run(a, ctx) {
+      const r = fileRequest(ctx.conversationId, "refund", a.reason);
+      avatar(ctx.conversationId, "calling_human");
+      if (!r.order_id) return { ok: true, note: "Оплаченного заказа нет — запрос владельцу ушёл как вопрос. Скажи, что владелец ответит здесь." };
+      return { ok: true, note: "Запрос у владельца. Скажи клиенту: решение придёт сюда и в Telegram, обычно в течение часа. Деньги, если владелец одобрит, вернутся на карту." };
+    },
+  },
+
   call_human: {
     label: "Зову человека",
-    description: "Передать разговор живому менеджеру Рилки.",
+    description: "Передать разговор живому человеку Рилки (вопрос не про ролик, спор, клиент просит человека). Для возврата денег — request_refund.",
     params: z.object({ reason: z.string().max(300) }),
     async run(a, ctx) {
+      fileRequest(ctx.conversationId, "human", a.reason);
       setConversation(ctx.conversationId, { mode: "human" });
       avatar(ctx.conversationId, "calling_human");
-      emit({ conversationId: ctx.conversationId, kind: "decision", text: "Передала разговор менеджеру", data: { reason: a.reason } });
-      return { ok: true, note: "Менеджер подключится. Скажи клиенту, что человек скоро ответит." };
+      return { ok: true, note: "Владелец получил уведомление. Скажи клиенту, что человек ответит здесь и в Telegram." };
     },
   },
 };

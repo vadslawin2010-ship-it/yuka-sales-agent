@@ -174,6 +174,11 @@ export function mountChat(root, opts = {}) {
       add(h("div", { class: "video" }, v));
       chips(["Всё отлично", "Переделать", "Вернуть деньги"]);
     } else if (e.text === "Оплата не прошла") bubble("yuka", "Оплата не прошла. Сделать новую ссылку?");
+    else if (e.text === "Возврат оформлен") {
+      setAvatar("calm");
+      add(h("article", { class: "refund" }, h("b", {}, `Возврат ${rub(d.amount_rub)} оформлен`), h("span", {}, "Владелец одобрил. ЮKassa вернёт деньги на карту, обычно за 1–3 дня. Чек возврата придёт на почту.")));
+    } else if (e.text === "В возврате отказано") bubble("yuka", "Владелец посмотрел заказ и возврат не одобрил. Если не согласны — напишите, что не так, разберёмся.");
+    else if (e.text === "Владелец ответил") bubble("yuka", "Владелец посмотрел ваш вопрос. Я снова на связи — чем помочь?");
   }
 
   // Visual events that arrive while Yuka is still answering are shown after her reply.
@@ -190,6 +195,8 @@ export function mountChat(root, opts = {}) {
     if (e.kind === "card") return card(e.data || {});
     if (e.kind === "form" && e.data?.type === "email") { if (state.voice) state.voice.close(); return emailForm(); }
     if (e.kind === "order") onOrder(e);
+    if (e.kind === "mcp" && /Чек возврата/.test(e.text)) add(h("div", { class: "receipt", html: ICON.receipt }, h("span", {}, e.text)));
+    if (e.kind === "decision" && e.data?.tool === "request_refund") trace("запрос на возврат у владельца · решение придёт сюда и в Telegram");
     if (e.kind === "mcp" && /Чек зарегистрирован/.test(e.text) && state.progress) {
       const s = state.progress.steps[1]; s.className = "ok"; s.querySelector("span").textContent = e.text.replace("Чек зарегистрирован, ", "Чек ");
       add(h("div", { class: "receipt", html: ICON.receipt }, h("span", {}, e.text)));

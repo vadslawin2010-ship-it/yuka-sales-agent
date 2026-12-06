@@ -29,6 +29,8 @@ export interface OrderRow {
   receipt_fd: string | null;
   reminded_at: number | null;
   created_at: number;
+  paid_at?: number | null;
+  delivered_at?: number | null;
 }
 
 type Payment = {

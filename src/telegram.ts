@@ -2,6 +2,7 @@ import { Bot, InlineKeyboard } from "grammy";
 import { config } from "./config.js";
 import { ensureConversation, getConversation } from "./db/db.js";
 import { bus, type FeedEvent } from "./events.js";
+import { adminToken, requestView, type Manager, type RequestRow } from "./manager.js";
 
 const rub = (n: number) => `${n.toLocaleString("ru-RU")} ₽`;
 
@@ -48,7 +49,7 @@ export const TEXT = {
  * whose start screen offers ЮKа. /yuka switches the chat to ЮKа mode: the menu button
  * becomes «ЮKа» and opens the assistant directly; /start switches back.
  */
-export async function startTelegram() {
+export async function startTelegram(manager?: Manager) {
   if (!config.TELEGRAM_BOT_TOKEN) return null;
   const bot = new Bot(config.TELEGRAM_BOT_TOKEN);
   const base = await resolvePublicUrl();
@@ -107,6 +108,40 @@ export async function startTelegram() {
 
   const openKb = yukaBtn;
 
+  // ---------- owner: a request from ЮKа → message with the admin link and decision buttons ----------
+  const owner = config.MANAGER_CHAT_ID;
+  const adminUrl = (id: string) => (base ? `${base}/admin.html?r=${id}&t=${adminToken(id)}` : null);
+  bus.on("manager", async (r: RequestRow) => {
+    if (!owner) return console.warn("[tg] MANAGER_CHAT_ID не задан — владелец не получит уведомление");
+    const v = requestView(r.id);
+    const o = v?.order;
+    const head = r.kind === "refund" ? "Запрос на возврат" : "Клиент просит человека";
+    const text = [
+      `${head}${o ? ` · ${rub(o.amount_rub)}` : ""}`,
+      o ? `Заказ: ${o.title} (${o.status === "delivered" ? "ролик выдан" : o.status})` : "Оплаченного заказа нет",
+      `Причина: ${r.reason}`,
+      "",
+      "Вся переписка, фото и платёж — в админке.",
+    ].join("\n");
+    const kb = new InlineKeyboard();
+    const url = adminUrl(r.id);
+    if (url) kb.webApp("Открыть в админке", url).row();
+    if (r.kind === "refund" && o) kb.text(`Вернуть ${rub(o.amount_rub)}`, `rf:${r.id}`).text("Отказать", `dc:${r.id}`);
+    else kb.text("Закрыть вопрос", `cl:${r.id}`);
+    await bot.api.sendMessage(owner, text, { reply_markup: kb }).catch((e) => console.error("[tg] owner notify", e));
+  });
+
+  bot.on("callback_query:data", async (ctx) => {
+    const [kind, id] = ctx.callbackQuery.data.split(":");
+    if (!id || !["rf", "dc", "cl"].includes(kind ?? "")) return ctx.answerCallbackQuery();
+    if (!owner || String(ctx.from.id) !== owner) return ctx.answerCallbackQuery({ text: "Только для владельца" });
+    if (!manager) return ctx.answerCallbackQuery({ text: "Сервис недоступен" });
+    await ctx.answerCallbackQuery({ text: kind === "rf" ? "Оформляю возврат в ЮKassa…" : "Готово" });
+    const res = await manager.decide(id, kind === "rf" ? "refund" : kind === "dc" ? "decline" : "close");
+    const line = res.status === "refunded" ? "✓ Возврат оформлен через ЮKassa" : res.status === "declined" ? "Отказано — клиент получил ответ" : res.status === "closed" ? "Вопрос закрыт" : `Не получилось: ${res.hint ?? res.status}`;
+    await ctx.editMessageText(`${ctx.callbackQuery.message?.text ?? ""}\n\n${line}`).catch(() => {});
+  });
+
   // Notifications for people who closed the app. The app itself shows everything live.
   bus.on("feed", async (e: FeedEvent) => {
     if (e.kind !== "order" || !e.conversationId) return;
@@ -120,6 +155,10 @@ export async function startTelegram() {
         await bot.api.sendVideo(chat, d.video_url, { caption: "Ваш ролик готов!", reply_markup: openKb("Открыть заказ") }).catch(() =>
           bot.api.sendMessage(chat, "Ваш ролик готов!", { reply_markup: openKb("Открыть заказ") }),
         );
+      } else if (e.text === "Возврат оформлен" && d.amount_rub) {
+        await bot.api.sendMessage(chat, `Владелец одобрил возврат ${rub(d.amount_rub)}. ЮKassa вернёт деньги на карту, обычно за 1–3 дня. Чек возврата придёт на почту.`);
+      } else if (e.text === "В возврате отказано") {
+        await bot.api.sendMessage(chat, "Владелец посмотрел заказ и возврат не одобрил. Если не согласны — напишите ЮKе, разберёмся.", { reply_markup: openKb("Открыть ЮKу") });
       } else if (e.text === "Напоминание об оплате" && d.amount_rub) {
         await bot.api.sendMessage(chat, `Заказ на ${rub(d.amount_rub)} ждёт оплаты. Ссылка ещё действует.`, { reply_markup: openKb("Вернуться к заказу") });
       }
