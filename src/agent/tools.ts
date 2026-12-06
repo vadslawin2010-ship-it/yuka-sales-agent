@@ -65,7 +65,7 @@ export const TOOLS: Record<string, ToolDef> = {
   draft_video_spec: {
     label: "Собираю паспорт ролика",
     description:
-      "Сохранить паспорт ролика. Цены в паспорте нет. title — короткое название по-русски (2–5 слов). shots = 1, если клиент сам не просил несколько сцен. prompt — подробное описание для видеонейросети на английском (сцена, движение камеры, свет, действия героев).",
+      "Сохранить паспорт ролика. Цены в паспорте нет. title — короткое название по-русски (2–5 слов). people — все герои по порядку (1–3): id — как назвать героя клиенту («Вы», «Мама», «Пёс Бобик», «Супергерой — ваш друг»), kind — person или pet, photo_hint — чьё фото нужно для этого героя. shots = 1, если клиент сам не просил несколько сцен. prompt — подробное описание для видеонейросети на английском (сцена, движение камеры, свет, действия каждого героя); персонажей из фильмов и комиксов описывай образом и костюмом, без названий брендов.",
     params: VideoSpec,
     async run(a, ctx) {
       const spec = VideoSpec.parse(a);
@@ -94,7 +94,7 @@ export const TOOLS: Record<string, ToolDef> = {
       emit({ conversationId: ctx.conversationId, kind: "decision", text: `Цена по формуле: ${quote.total} ₽`, data: { quote_id: q.id, lines: quote.lines, tool: "quote_video" } });
       emit({
         conversationId: ctx.conversationId, kind: "card", text: "Карточка ролика",
-        data: { type: "spec", quote_id: q.id, title: specTitle(spec), scene: spec.scene, duration_s: spec.duration_s, quality: spec.quality, people: spec.people.length, lines: quote.lines, total_rub: quote.total, cheaper: quote.cheaper ?? null, prompt: spec.prompt },
+        data: { type: "spec", quote_id: q.id, title: specTitle(spec), scene: spec.scene, duration_s: spec.duration_s, quality: spec.quality, people: spec.people.length, heroes: spec.people.map((p) => p.id), lines: quote.lines, total_rub: quote.total, cheaper: quote.cheaper ?? null, prompt: spec.prompt },
       });
       return { ok: true, quote_id: q.id, total_rub: quote.total, lines: quote.lines, cheaper: quote.cheaper ?? null, note: "Карточка с ценой уже показана клиенту." };
     },

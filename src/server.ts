@@ -8,7 +8,7 @@ import { bus, mask, type FeedEvent } from "./events.js";
 import { respond, llmConfigured } from "./agent/loop.js";
 import type { ToolCtx } from "./agent/tools.js";
 import { getOrder } from "./payments/orders.js";
-import { photoNote, savePhoto, transcribe } from "./media/media.js";
+import { heroPhotoNote, savePhoto, transcribe } from "./media/media.js";
 import { GREETING } from "./agent/prompt.js";
 import { emit } from "./events.js";
 import { config } from "./config.js";
@@ -61,7 +61,7 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
     const { id, n, verdict } = await savePhoto(conv.id, Buffer.from(body.data.data, "base64"), body.data.mime);
     emit({ conversationId: conv.id, kind: "step", text: verdict.ok ? `Проверила фото ${n}: подходит` : `Проверила фото ${n}: не подходит`, data: { tool: "check_photo", photo_id: id, ok: verdict.ok, problem: verdict.problem }, ms: Date.now() - started, status: verdict.ok ? "done" : "fail" });
     try {
-      const text = await respond(makeCtx(conv.id), "(фото)", photoNote(n, verdict));
+      const text = await respond(makeCtx(conv.id), "(фото)", heroPhotoNote(conv.id, n, verdict));
       return { photoId: id, ok: verdict.ok, problem: verdict.problem, reply: text };
     } catch (err) {
       req.log.error(err);

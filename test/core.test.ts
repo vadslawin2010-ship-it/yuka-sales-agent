@@ -95,3 +95,30 @@ describe("вход в мини-приложение по подписи Telegram
     expect(verifyInitData(sign({ ...fields, auth_date: String(now - 90000) }), token, 86400, now)).toBeNull();
   });
 });
+
+import { db } from "../src/db/db.js";
+import { heroPhotoNote } from "../src/media/media.js";
+
+describe("герои и фото", () => {
+  it("третий герой добавляет ещё 200 ₽", () => {
+    const three = [...two, { id: "c", photo_hint: "третье лицо" }];
+    expect(priceSpec({ duration_s: 10, quality: "sd", people: three, shots: 1 }).total).toBe(690);
+  });
+
+  it("код называет героя фото и того, чьё фото ещё нужно", async () => {
+    const conv = ensureConversation("web");
+    const ctx = { conversationId: conv.id } as ToolCtx;
+    const spec = { scene: "Мы с другом спасаем город", people: [{ id: "Вы", photo_hint: "ваше лицо крупно" }, { id: "Супергерой — ваш друг", photo_hint: "лицо друга" }], duration_s: 10, quality: "sd", shots: 1, prompt: "Two friends save the city at night, one in a superhero suit" };
+    const res = (await runTool("draft_video_spec", JSON.stringify(spec), ctx)) as { ok: boolean };
+    expect(res.ok).toBe(true);
+    const ins = db.prepare("INSERT INTO photos (id, conversation_id, path, mime, verdict, created_at) VALUES (?, ?, 'x', 'image/jpeg', ?, ?)");
+    ins.run("p1-" + conv.id, conv.id, JSON.stringify({ ok: true, faces: 1, problem: "" }), Date.now() + 1);
+    const n1 = heroPhotoNote(conv.id, 1, { ok: true, faces: 1, problem: "" });
+    expect(n1).toContain("героя 1 «Вы» подходит");
+    expect(n1).toContain("«Супергерой — ваш друг»");
+    const bad = heroPhotoNote(conv.id, 2, { ok: false, faces: 0, problem: "темно" });
+    expect(bad).toContain("героя 2 «Супергерой — ваш друг» НЕ подходит");
+    ins.run("p2-" + conv.id, conv.id, JSON.stringify({ ok: true, faces: 1, problem: "" }), Date.now() + 2);
+    expect(heroPhotoNote(conv.id, 3, { ok: true, faces: 1, problem: "" })).toContain("Фото всех героев есть");
+  });
+});

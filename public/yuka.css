@@ -175,3 +175,9 @@ a { color: var(--link); }
 .entry .tags span { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--blue-100); font-size: 13px; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Heroes of the video: each one gets a photo, in this order */
+.card .heroes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.card .heroes li { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--ink); }
+.card .heroes .n { width: 24px; height: 24px; border-radius: 999px; background: var(--blue-50); color: var(--blue); display: grid; place-items: center; font: 600 13px Onest, sans-serif; flex: none; }
+.card .heroes .tc { margin-left: auto; }

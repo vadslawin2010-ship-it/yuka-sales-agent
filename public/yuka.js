@@ -78,6 +78,7 @@ export function mountChat(root, opts = {}) {
     add(h("article", { class: "card" },
       h("div", { class: "top" }, h("div", { class: "poster" }),
         h("div", { style: "display:flex;flex-direction:column;gap:6px" }, h("h3", {}, d.title), h("span", { class: "tc" }, meta), h("span", { class: "sub" }, d.scene || ""))),
+      d.heroes?.length ? h("ol", { class: "heroes", "aria-label": "Герои и фото" }, d.heroes.map((name, i) => h("li", {}, h("span", { class: "n" }, String(i + 1)), h("span", {}, name), h("span", { class: "tc" }, "фото")))) : null,
       h("dl", {}, lines, h("dt", { class: "total" }, "Итого"), h("dd", { class: "total" }, rub(d.total_rub))),
       d.cheaper ? h("div", { class: "cheaper" }, h("span", {}, `${d.cheaper.change} — `, h("b", {}, rub(d.cheaper.total))), h("button", { type: "button", class: "btn sm", onclick: () => send(`Давайте дешевле: ${d.cheaper.change}`) }, "Выбрать")) : null,
       d.prompt ? h("details", {}, h("summary", {}, "Сценарий, который ЮKа написала для нейросети"), h("p", {}, d.prompt)) : null,
@@ -202,6 +203,7 @@ export function mountChat(root, opts = {}) {
     rec.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
       ui.mic.classList.remove("rec"); ui.mic.innerHTML = ICON.mic; rec = null;
+      ui.input.placeholder = state.placeholder; ui.input.disabled = false;
       const blob = new Blob(chunks, { type: chunks[0]?.type || "audio/webm" });
       const me = bubble("me", "голосовое…");
       if (!state.firstAt) { state.firstAt = Date.now(); state.onEvent({ kind: "_first", at: state.firstAt }); }
@@ -213,9 +215,12 @@ export function mountChat(root, opts = {}) {
     };
     rec.start();
     ui.mic.classList.add("rec"); ui.mic.innerHTML = ICON.stop; setAvatar("listening");
+    // While recording, the arrow sends the voice message right away.
+    state.placeholder ??= ui.input.placeholder;
+    ui.input.value = ""; ui.input.disabled = true; ui.input.placeholder = "Говорите… стрелка — отправить";
   }
 
-  ui.form.addEventListener("submit", (ev) => { ev.preventDefault(); const v = ui.input.value; ui.input.value = ""; send(v); });
+  ui.form.addEventListener("submit", (ev) => { ev.preventDefault(); if (rec) { rec.stop(); return; } const v = ui.input.value; ui.input.value = ""; send(v); });
   ui.file.addEventListener("change", () => { const f = ui.file.files?.[0]; ui.file.value = ""; if (f) sendPhoto(f); });
   ui.mic.addEventListener("click", toggleVoice);
 

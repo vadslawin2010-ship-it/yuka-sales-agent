@@ -95,3 +95,28 @@ export function photoNote(n: number, v: PhotoVerdict): string {
     ? `[система: клиент прислал фото №${n}. Проверка: подходит, лиц на фото: ${v.faces}.]`
     : `[система: клиент прислал фото №${n}. Проверка: НЕ подходит — ${v.problem || "лицо плохо видно"}. Попроси другое фото и объясни, какое нужно.]`;
 }
+
+/**
+ * Photo note bound to the heroes of the latest video passport: which hero this photo is for
+ * and whose photo is still missing. Counted by code from accepted photos, not by the model.
+ */
+export function heroPhotoNote(conversationId: string, n: number, v: PhotoVerdict): string {
+  const row = db.prepare("SELECT spec, created_at FROM specs WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(conversationId) as
+    | { spec: string; created_at: number }
+    | undefined;
+  if (!row) return photoNote(n, v);
+  const heroes = (JSON.parse(row.spec) as { people?: { id: string; photo_hint: string }[] }).people ?? [];
+  if (heroes.length === 0) return photoNote(n, v);
+  const accepted = (db.prepare("SELECT verdict FROM photos WHERE conversation_id = ? AND created_at >= ?").all(conversationId, row.created_at) as { verdict: string }[]).filter(
+    (p) => (JSON.parse(p.verdict) as PhotoVerdict).ok,
+  ).length;
+  const idx = Math.max(0, Math.min(v.ok ? accepted - 1 : accepted, heroes.length - 1));
+  const hero = heroes[idx] ?? heroes[0]!;
+  const missing = heroes.slice(accepted);
+  const rest = missing.length
+    ? `Ещё нужны фото: ${missing.map((h, i) => `герой ${accepted + i + 1} «${h.id}» (${h.photo_hint})`).join("; ")}. Попроси следующее, назвав героя.`
+    : "Фото всех героев есть.";
+  return v.ok
+    ? `[система: фото для героя ${idx + 1} «${hero.id}» подходит, лиц на фото: ${v.faces}. ${rest}]`
+    : `[система: фото для героя ${idx + 1} «${hero.id}» НЕ подходит — ${v.problem || "лицо плохо видно"}. Попроси другое фото для «${hero.id}» и объясни, какое нужно.]`;
+}
