@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 132 142" width="64" height="69" role="img" aria-label="ЮKа ждёт сообщения" style="display: block; overflow: visible;"><style>@keyframes yk-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.5px)}}
+@keyframes yk-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes yk-hop{0%,100%{transform:translateY(0)}40%{transform:translateY(-10px)}}
+@keyframes yk-glow{0%,100%{opacity:.45}50%{opacity:1}}
+@keyframes yk-ring{0%{opacity:.8;transform:scale(.7)}100%{opacity:0;transform:scale(1.35)}}
+@keyframes yk-wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-24deg)}}
+@keyframes yk-orbit{to{stroke-dashoffset:-240}}
+@keyframes yk-scan{0%{transform:translateY(0)}100%{transform:translateY(44px)}}
+.yk-body{transform-origin:60px 120px;animation:yk-breathe 3.2s ease-in-out infinite}
+.yk-eyes{transform-origin:60px 68px;animation:yk-blink 4.2s infinite}
+.yk-hop{animation:yk-hop .7s ease-out 2}
+.yk-glow{animation:yk-glow 1.2s ease-in-out infinite}
+.yk-ring{transform-origin:60px 72px;animation:yk-ring 1.4s ease-out infinite}
+.yk-wave{transform-origin:100px 84px;animation:yk-wave .8s ease-in-out infinite}
+.yk-orbit{animation:yk-orbit 3s linear infinite}
+.yk-scan{animation:yk-scan 2.4s linear infinite}
+@media (prefers-reduced-motion: reduce){.yk-body,.yk-eyes,.yk-hop,.yk-glow,.yk-ring,.yk-wave,.yk-orbit,.yk-scan{animation:none}}</style>
+  <defs>
+    <clipPath id="yk-visor1"><rect x="24" y="44" width="72" height="52" rx="24"></rect></clipPath>
+  </defs>
+
+  <g style="display: none;">
+    <circle class="yk-ring" cx="60" cy="72" r="56" fill="none" stroke="#22D3EE" stroke-width="2"></circle>
+    <circle class="yk-ring" cx="60" cy="72" r="56" fill="none" stroke="#22D3EE" stroke-width="2" style="animation-delay: .7s;"></circle>
+  </g>
+  <g style="display: none;">
+    <circle class="yk-glow" cx="60" cy="74" r="60" fill="#22D3EE" opacity=".14"></circle>
+  </g>
+
+  <g transform="rotate(-14 60 78)" style="opacity: 0.55;">
+    <ellipse cx="60" cy="78" rx="62" ry="15" fill="none" stroke="#22D3EE" stroke-width="1.2" opacity=".45"></ellipse>
+    <ellipse class="yk-orbit" cx="60" cy="78" rx="62" ry="15" fill="none" stroke="#22D3EE" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="18 222"></ellipse>
+    <circle cx="-2" cy="78" r="3" fill="#22D3EE"></circle>
+    <circle cx="122" cy="78" r="3" fill="#B6F23A"></circle>
+  </g>
+
+  <g class="yk-body">
+    <path d="M60 22 L60 11" stroke="#0A2540" stroke-width="3" stroke-linecap="round"></path>
+    <g style="display: none;" fill="none" stroke="#22D3EE" stroke-width="2" stroke-linecap="round">
+      <path class="yk-glow" d="M50 2 A14 14 0 0 1 70 2"></path>
+      <path class="yk-glow" d="M45 -4 A21 21 0 0 1 75 -4" style="animation-delay: .3s;"></path>
+    </g>
+    <circle class="" cx="60" cy="8" r="6" fill="#22D3EE" style="filter: drop-shadow(0 0 5px #22D3EE);"></circle>
+
+    <path d="M60 18 C 92 18 108 44 108 74 C 108 104 88 122 60 122 C 32 122 12 104 12 74 C 12 44 28 18 60 18 Z" fill="#0070F0"></path>
+    <path d="M30 34 C 38 25 48 21 60 21" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity=".35"></path>
+    <path d="M60 18 C 92 18 108 44 108 74 C 108 104 88 122 60 122" fill="none" stroke="#22D3EE" stroke-width="1.5" opacity=".55"></path>
+
+    <g fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" opacity=".32">
+      <path d="M40 100 L40 110 L50 110"></path><path d="M80 100 L80 108 L70 108 L70 114"></path><path d="M60 98 L60 116"></path>
+    </g>
+    <g fill="#FFFFFF" opacity=".55"><circle cx="50" cy="110" r="2"></circle><circle cx="70" cy="114" r="2"></circle><circle cx="60" cy="116" r="2"></circle></g>
+
+    <g style="display: none;"><path class="yk-wave" d="M100 84 C 112 78 116 66 112 58" fill="none" stroke="#0070F0" stroke-width="9" stroke-linecap="round"></path></g>
+
+    <rect x="24" y="44" width="72" height="52" rx="24" fill="#0A2540"></rect>
+    <g clip-path="url(#yk-visor1)">
+      <g opacity=".14" stroke="#22D3EE" stroke-width="1"><path d="M24 54 H96 M24 62 H96 M24 70 H96 M24 78 H96 M24 86 H96"></path></g>
+      <rect class="yk-scan" x="24" y="40" width="72" height="8" fill="#22D3EE" opacity="0.08"></rect>
+    </g>
+    <rect x="24" y="44" width="72" height="52" rx="24" fill="none" stroke="#22D3EE" stroke-width="1.2" opacity=".5"></rect>
+
+    <g class="yk-eyes" style="display: inline; filter: drop-shadow(0 0 4px #22D3EE);">
+      <rect x="41" y="61" width="10" height="13" rx="5" fill="#22D3EE"></rect>
+      <rect x="69" y="61" width="10" height="13" rx="5" fill="#22D3EE"></rect>
+    </g>
+    <g style="display: none; filter: drop-shadow(0 0 4px #B6F23A);" fill="none" stroke="#B6F23A" stroke-width="4" stroke-linecap="round">
+      <path d="M39 72 Q46 62 53 72"></path><path d="M67 72 Q74 62 81 72"></path>
+    </g>
+    <g style="display: none;" fill="none" stroke="#7DB8FF" stroke-width="4" stroke-linecap="round">
+      <path d="M40 70 L52 70"></path><path d="M68 70 L80 70"></path>
+    </g>
+    <path d="M52 84 Q60 89 68 84" fill="none" stroke="#22D3EE" stroke-width="3" stroke-linecap="round" style="filter: drop-shadow(0 0 3px #22D3EE);"></path>
+  </g>
+
+  <g style="display: none;" fill="#22D3EE">
+    <circle class="yk-glow" cx="92" cy="12" r="3.5"></circle><circle class="yk-glow" cx="102" cy="5" r="3.5" style="animation-delay: .2s;"></circle><circle class="yk-glow" cx="112" cy="0" r="3.5" style="animation-delay: .4s;"></circle>
+  </g>
+  <g style="display: none;">
+    <rect x="88" y="98" width="30" height="21" rx="4" fill="#0A2540" stroke="#22D3EE" stroke-width="1"></rect><rect x="88" y="103" width="30" height="4" fill="#22D3EE"></rect>
+  </g>
+  <g style="display: none;" fill="#B6F23A">
+    <circle cx="60" cy="72" r="64" fill="none" stroke="#B6F23A" stroke-width="2.5" opacity=".9"></circle>
+    <path d="M10 22 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z"></path><path d="M108 30 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z"></path>
+  </g>
+</svg>

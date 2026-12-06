@@ -16,7 +16,7 @@
 <body>
 <div class="box">
   <h1 id="h">Проверяем оплату…</h1>
-  <p id="p">Юка спрашивает у ЮKassa статус платежа. Обычно это несколько секунд.</p>
+  <p id="p">ЮKа спрашивает у ЮKassa статус платежа. Обычно это несколько секунд.</p>
   <a href="/">Вернуться в чат</a>
 </div>
 <script>
@@ -33,7 +33,7 @@
     }
     if (o.status === "canceled") {
       document.getElementById("h").textContent = "Оплата не прошла";
-      document.getElementById("p").textContent = "Вернись в чат — Юка пришлёт новую ссылку.";
+      document.getElementById("p").textContent = "Вернись в чат — ЮKа пришлёт новую ссылку.";
       return;
     }
     setTimeout(tick, 2000);

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>Юка — Рилка</title>
+<title>ЮKа — Рилка</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/yuka-avatar.css">
 <link rel="stylesheet" href="/yuka.css">
 <style>
-  html, body { background: #fff; overscroll-behavior: none; }
+  html, body { background: #EDF0F3; overscroll-behavior: none; }
   .chat.full { height: var(--tg-viewport-stable-height, 100dvh); }
 </style>
 </head>
@@ -19,10 +19,23 @@
   import { mountChat } from "/yuka.js";
   const tg = window.Telegram?.WebApp;
   tg?.ready(); tg?.expand();
-  tg?.setHeaderColor?.("#ffffff"); tg?.setBackgroundColor?.("#ffffff");
+  // ЮKа mode: Telegram's own header and bottom bar turn ЮKassa blue while ЮKа is open.
+  const paint = (on) => {
+    if (!tg) return;
+    tg.setHeaderColor?.(on ? "#0070F0" : "bg_color");
+    tg.setBackgroundColor?.(on ? "#EDF0F3" : "bg_color");
+    if (tg.isVersionAtLeast?.("7.10")) tg.setBottomBarColor?.(on ? "#0A2540" : "bottom_bar_bg_color");
+  };
+  paint(true);
+  // Opened from the Rilka app (or ?from=rilka): Telegram's Back returns to the trends with Rilka colors.
+  const fromRilka = new URLSearchParams(location.search).get("from") === "rilka" || document.referrer.includes("/tg");
+  if (fromRilka && tg?.BackButton) {
+    tg.BackButton.show();
+    tg.BackButton.onClick(() => { paint(false); tg.BackButton.hide(); location.href = "/tg"; });
+  }
   const initData = tg?.initData || "";
   if (!initData) {
-    document.getElementById("chat").innerHTML = '<p style="padding:24px;font-family:Onest,sans-serif">Откройте Юку из Telegram-бота @rilkaai_bot.</p>';
+    document.getElementById("chat").innerHTML = '<p style="padding:24px;font-family:Onest,sans-serif">Откройте ЮKу из Telegram-бота @rilkaai_bot.</p>';
   } else {
     mountChat(document.getElementById("chat"), { full: true, initData });
   }

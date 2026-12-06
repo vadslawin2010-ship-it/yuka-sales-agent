@@ -13,6 +13,7 @@ import { GREETING } from "./agent/prompt.js";
 import { emit } from "./events.js";
 import { config } from "./config.js";
 import { verifyInitData } from "./tgauth.js";
+import { registerRilka } from "./rilka.js";
 
 const PUBLIC_DIR = join(fileURLToPath(new URL(".", import.meta.url)), "..", "public");
 
@@ -29,6 +30,7 @@ function limited(id: string) {
 export async function startServer(makeCtx: (conversationId: string) => ToolCtx, port: number) {
   const app = Fastify({ logger: { level: "warn" }, bodyLimit: 12 * 1024 * 1024 });
   await app.register(fastifyStatic, { root: PUBLIC_DIR });
+  await registerRilka(app);
 
   app.get("/api/health", async () => ({ ok: true, llm: llmConfigured() }));
 
@@ -103,7 +105,7 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
   });
 
   /** Live activity feed for one conversation (SSE). */
-  app.get("/api/feed", (req, reply) => {
+  app.get("/api/live", (req, reply) => {
     const id = z.string().uuid().safeParse((req.query as Record<string, string>).c);
     if (!id.success || !getConversation(id.data)) return reply.code(404).send();
     reply.raw.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });

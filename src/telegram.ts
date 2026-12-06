@@ -18,36 +18,94 @@ export async function resolvePublicUrl(): Promise<string | null> {
   }
 }
 
+/** Bot texts. The Rilka part repeats the production Rilka bot word for word; ЮKа is the new feature on top. */
+export const TEXT = {
+  welcome:
+    "👋 Это Рилка — персональные ролики по трендам с вашим лицом.\n\n" +
+    "Выберите тренд, загрузите фото и оплатите — готовый ролик пришлю сюда, в этот чат.\n\n" +
+    "✨ Новое — ЮKа. Расскажите идею ролика своими словами: ЮKа задаст пару вопросов, сама напишет сценарий для нейросети и сразу назовёт цену. Включить режим ЮKи: /yuka",
+  help:
+    "Ролики делаются в приложении: кнопка «🎬 Выбрать тренд» ниже или «Рилка» у поля ввода.\n\n" +
+    "/start — начать\n" +
+    "/yuka — режим ЮKи: ролик по вашей идее\n" +
+    "/stop — не присылать новости о трендах\n" +
+    "/news — снова присылать новости\n\n" +
+    'Вопрос по заказу — напишите нам: <a href="https://rilka.ru/contacts">контакты</a>.',
+  fallback:
+    "Я не читаю сообщения 🙈 Ролики делаются в приложении — фото загружаются там же.\n\n" +
+    'Вопрос по заказу — напишите нам: <a href="https://rilka.ru/contacts">контакты</a>.',
+  yukaOn:
+    "✨ Режим ЮKи включён. Кнопка у поля ввода теперь открывает ЮKу.\n\n" +
+    "Расскажите, какой ролик хотите, — можно голосом. Цену ЮKа покажет до оплаты, оплата через ЮKassa.\n\n" +
+    "Вернуться к трендам Рилки: /start",
+  yukaFallback: "ЮKа отвечает в приложении — там карточка ролика, фото и оплата в одном окне.",
+  stopped: "Хорошо, новости о трендах больше не пришлю. Сообщения о ваших заказах будут приходить как раньше.\n\nВернуть новости: /news",
+  resumed: "Готово: буду присылать новые тренды. Отписаться: /stop",
+};
+
 /**
- * Telegram is only a door: everything happens in the Mini App (public/app.html).
- * The bot opens it, and notifies about payment and the finished video when the app is closed.
+ * Telegram follows the production Rilka bot: it greets and opens the Rilka mini app (/tg),
+ * whose start screen offers ЮKа. /yuka switches the chat to ЮKа mode: the menu button
+ * becomes «ЮKа» and opens the assistant directly; /start switches back.
  */
 export async function startTelegram() {
   if (!config.TELEGRAM_BOT_TOKEN) return null;
   const bot = new Bot(config.TELEGRAM_BOT_TOKEN);
   const base = await resolvePublicUrl();
-  const appUrl = base ? `${base}/app.html` : null;
-  if (!appUrl) console.warn("[tg] нет https-адреса для мини-приложения: задайте PUBLIC_BASE_URL=https://… или запустите ngrok http 8787");
+  const rilkaUrl = base ? `${base}/tg` : null;
+  const yukaUrl = base ? `${base}/app.html` : null;
+  if (!base) console.warn("[tg] нет https-адреса для мини-приложения: задайте PUBLIC_BASE_URL=https://… или запустите ngrok http 8787");
 
-  const openKb = (label = "Открыть Юку") => (appUrl ? new InlineKeyboard().webApp(label, appUrl) : undefined);
+  const rilkaBtn = (label = "🎬 Выбрать тренд") => (rilkaUrl ? new InlineKeyboard().webApp(label, rilkaUrl) : undefined);
+  const yukaBtn = (label = "✨ Открыть ЮKу") => (yukaUrl ? new InlineKeyboard().webApp(label, yukaUrl) : undefined);
+  const html = { parse_mode: "HTML" as const, link_preview_options: { is_disabled: true } };
 
-  if (appUrl) {
-    await bot.api.setChatMenuButton({ menu_button: { type: "web_app", text: "Юка", web_app: { url: appUrl } } }).catch((e) => console.error("[tg] menu button", e));
+  // Per-chat mode lives in Telegram itself: the chat's menu button.
+  const yukaMode = new Set<number>();
+  const setMode = async (chatId: number, yuka: boolean) => {
+    if (yuka) yukaMode.add(chatId);
+    else yukaMode.delete(chatId);
+    const url = yuka ? yukaUrl : rilkaUrl;
+    if (!url) return;
+    await bot.api
+      .setChatMenuButton({ chat_id: chatId, menu_button: { type: "web_app", text: yuka ? "ЮKа" : "Рилка", web_app: { url } } })
+      .catch((e) => console.error("[tg] menu button", e));
+  };
+
+  if (rilkaUrl) {
+    await bot.api.setChatMenuButton({ menu_button: { type: "web_app", text: "Рилка", web_app: { url: rilkaUrl } } }).catch((e) => console.error("[tg] menu button", e));
   }
-  await bot.api.setMyCommands([{ command: "start", description: "Открыть Юку" }]).catch(() => {});
+  await bot.api
+    .setMyCommands([
+      { command: "start", description: "Начать" },
+      { command: "yuka", description: "Режим ЮKи: ролик по вашей идее" },
+      { command: "help", description: "Помощь" },
+    ])
+    .catch(() => {});
 
   bot.command("start", async (ctx) => {
     ensureConversation("tg", undefined, String(ctx.chat.id));
-    await ctx.reply(
-      "Здравствуйте! Я Юка, ИИ-помощница Рилки. Сниму ролик по вашей идее: расскажете своими словами, я напишу сценарий для нейросети и сразу назову цену.\n\nВсё происходит в приложении — нажмите кнопку ниже.",
-      { reply_markup: openKb() },
-    );
+    await setMode(ctx.chat.id, false);
+    const kb = rilkaBtn();
+    if (kb && yukaUrl) kb.row().webApp("✨ Попробовать ЮKу", yukaUrl);
+    await ctx.reply(TEXT.welcome, { reply_markup: kb });
+  });
+  bot.command("yuka", async (ctx) => {
+    ensureConversation("tg", undefined, String(ctx.chat.id));
+    await setMode(ctx.chat.id, true);
+    await ctx.reply(TEXT.yukaOn, { reply_markup: yukaBtn() });
+  });
+  bot.command("help", (ctx) => ctx.reply(TEXT.help, { ...html, reply_markup: rilkaBtn() }));
+  bot.command("stop", (ctx) => ctx.reply(TEXT.stopped));
+  bot.command("news", (ctx) => ctx.reply(TEXT.resumed));
+
+  // The bot has no chat: any other message points to the app of the current mode.
+  bot.on("message", async (ctx) => {
+    if (yukaMode.has(ctx.chat.id)) await ctx.reply(TEXT.yukaFallback, { reply_markup: yukaBtn() });
+    else await ctx.reply(TEXT.fallback, { ...html, reply_markup: rilkaBtn() });
   });
 
-  // Any message in the bot chat → gently send the person to the app.
-  bot.on("message", async (ctx) => {
-    await ctx.reply("Давайте продолжим в приложении — там удобнее: карточка ролика, фото и оплата в одном окне.", { reply_markup: openKb() });
-  });
+  const openKb = yukaBtn;
 
   // Notifications for people who closed the app. The app itself shows everything live.
   bus.on("feed", async (e: FeedEvent) => {
@@ -71,6 +129,6 @@ export async function startTelegram() {
   });
 
   void bot.start({ drop_pending_updates: true });
-  console.log(`[tg] бот запущен${appUrl ? `, мини-приложение: ${appUrl}` : ""}`);
+  console.log(`[tg] бот запущен${base ? `, Рилка: ${rilkaUrl}, ЮKа: ${yukaUrl}` : ""}`);
   return bot;
 }

@@ -18,3 +18,8 @@ export function yukaSVG(state = "idle", size = 40) {
 fs.writeFileSync("public/yuka-avatar.js", out);
 fs.writeFileSync("public/yuka-avatar.css", "/* Generated from design/Yuka.dc.html */\n" + css.trim() + "\n");
 console.log("ok", out.length, css.length);
+
+// Standalone animated SVG (styles inlined) for pages that cannot load our JS, e.g. the Rilka app's promo card.
+const { yukaSVG } = await import(new URL("../public/yuka-avatar.js", import.meta.url).href + "?t=" + Date.now());
+const face = yukaSVG("idle", 64).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ').replace(/(<svg[^>]*>)/, `$1<style>${css.trim()}</style>`);
+fs.writeFileSync("public/yuka-face.svg", face);

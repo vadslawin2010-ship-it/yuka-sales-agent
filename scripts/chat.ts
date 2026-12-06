@@ -5,6 +5,6 @@ for (const text of process.argv.slice(2)) {
   const r = await fetch(`http://localhost:${process.env.PORT ?? 8787}/api/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId, text }) });
   const j = (await r.json()) as { conversationId: string; reply: string };
   conversationId = j.conversationId;
-  console.log(`\n> ${text}\nЮка (${((Date.now() - t0) / 1000).toFixed(1)} с): ${j.reply}`);
+  console.log(`\n> ${text}\nЮKа (${((Date.now() - t0) / 1000).toFixed(1)} с): ${j.reply}`);
 }
 console.log(`\nconversation: ${conversationId}`);

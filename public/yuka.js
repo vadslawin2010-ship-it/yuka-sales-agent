@@ -38,7 +38,7 @@ export function mountChat(root, opts = {}) {
   ui.head = h("div", { class: "chat-head" },
     opts.back ? h("a", { href: opts.back, "aria-label": "Назад", class: "icon-btn", style: "width:36px;height:36px;background:none;color:#0a2540", html: ICON.back }) : null,
     ui.avatar,
-    h("div", { class: "who" }, h("b", {}, "Юка"), ui.status),
+    h("div", { class: "who" }, h("b", {}, "ЮKа"), ui.status),
     h("button", { class: "human", type: "button", onclick: () => send("Позовите, пожалуйста, человека") }, "Позвать человека"),
   );
   ui.msgs = h("div", { class: "msgs", "aria-live": "polite" });
@@ -51,7 +51,7 @@ export function mountChat(root, opts = {}) {
     ui.input, ui.file, ui.mic,
     h("button", { type: "submit", class: "icon-btn send", "aria-label": "Отправить", html: ICON.send }),
   );
-  ui.chat = h("section", { class: `chat${opts.full ? " full" : ""}`, "aria-label": "Чат с Юкой" }, ui.head, h("div", { class: "ai-line", "aria-hidden": "true" }), ui.msgs, ui.form);
+  ui.chat = h("section", { class: `chat${opts.full ? " full" : ""}`, "aria-label": "Чат с ЮKой" }, ui.head, h("div", { class: "ai-line", "aria-hidden": "true" }), ui.msgs, ui.form);
   root.append(ui.chat);
 
   const scroll = () => { ui.msgs.scrollTop = ui.msgs.scrollHeight; };
@@ -80,7 +80,7 @@ export function mountChat(root, opts = {}) {
         h("div", { style: "display:flex;flex-direction:column;gap:6px" }, h("h3", {}, d.title), h("span", { class: "tc" }, meta), h("span", { class: "sub" }, d.scene || ""))),
       h("dl", {}, lines, h("dt", { class: "total" }, "Итого"), h("dd", { class: "total" }, rub(d.total_rub))),
       d.cheaper ? h("div", { class: "cheaper" }, h("span", {}, `${d.cheaper.change} — `, h("b", {}, rub(d.cheaper.total))), h("button", { type: "button", class: "btn sm", onclick: () => send(`Давайте дешевле: ${d.cheaper.change}`) }, "Выбрать")) : null,
-      d.prompt ? h("details", {}, h("summary", {}, "Сценарий, который Юка написала для нейросети"), h("p", {}, d.prompt)) : null,
+      d.prompt ? h("details", {}, h("summary", {}, "Сценарий, который ЮKа написала для нейросети"), h("p", {}, d.prompt)) : null,
       h("button", { type: "button", class: "btn dark", onclick: () => send(`Делаем за ${rub(d.total_rub)}`) }, `Делаем за ${rub(d.total_rub)}`),
       h("span", { class: "trace", style: "justify-content:center" }, "цена по формуле Рилки · не нейросеть"),
     ));
@@ -153,7 +153,7 @@ export function mountChat(root, opts = {}) {
 
   function listen() {
     if (!state.cid || state.es) return;
-    state.es = new EventSource(`/api/feed?c=${state.cid}`);
+    state.es = new EventSource(`/api/live?c=${state.cid}`);
     state.es.onmessage = (m) => { const e = JSON.parse(m.data); onFeed(e); state.onEvent(e); };
   }
 

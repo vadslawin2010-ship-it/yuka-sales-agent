@@ -10,7 +10,7 @@ const mcp = new YooKassaMcp(config.YOOKASSA_MCP_URL, requireEnv("YOOKASSA_MCP_TO
 const items = [{ description: "Рилка: ролик «Новогодний тост»", unitRub: 290, quantity: 1 }];
 const res = await mcp.call("create_payment", {
   amount: { value: "290.00", currency: "RUB" },
-  description: "Рилка: ролик «Новогодний тост» (тест Юки)",
+  description: "Рилка: ролик «Новогодний тост» (тест ЮKи)",
   receipt: buildReceipt("buyer@example.com", items),
 });
 console.log(JSON.stringify(res, null, 2));
