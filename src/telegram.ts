@@ -1,6 +1,6 @@
 import { Bot, InlineKeyboard } from "grammy";
 import { config } from "./config.js";
-import { ensureConversation, getConversation } from "./db/db.js";
+import { ensureConversation, getConversation, juryFunnel, recordJuryVisit } from "./db/db.js";
 import { bus, type FeedEvent } from "./events.js";
 import { adminToken, requestView, type Manager, type RequestRow } from "./manager.js";
 
@@ -95,6 +95,13 @@ export async function startTelegram(manager?: Manager) {
     await setMode(ctx.chat.id, false);
     // Jury of the hackathon: t.me/<bot>?start=jury — one message, one button, straight to the Rilka main screen.
     if (ctx.match === "jury") {
+      const name = [ctx.from?.first_name, ctx.from?.last_name].filter(Boolean).join(" ") || null;
+      const fresh = recordJuryVisit(String(ctx.from?.id ?? ctx.chat.id), name, ctx.from?.username ?? null);
+      // Owner sees each new guest from the demo; /jury shows the funnel.
+      if (fresh && config.MANAGER_CHAT_ID && String(ctx.chat.id) !== config.MANAGER_CHAT_ID) {
+        const f = juryFunnel();
+        void bot.api.sendMessage(config.MANAGER_CHAT_ID, `Новый гость по ссылке жюри: ${name ?? "без имени"}${ctx.from?.username ? ` (@${ctx.from.username})` : ""}. Всего: ${f.came}.`).catch(() => {});
+      }
       await ctx.reply(TEXT.jury, { ...html, reply_markup: rilkaUrl ? new InlineKeyboard().webApp("🎬 Открыть Рилку", rilkaUrl) : undefined });
       return;
     }
@@ -106,6 +113,13 @@ export async function startTelegram(manager?: Manager) {
     ensureConversation("tg", undefined, String(ctx.chat.id));
     await setMode(ctx.chat.id, true);
     await ctx.reply(TEXT.yukaOn, { reply_markup: yukaBtn() });
+  });
+  // Owner only: how many came by the jury link and how far they got.
+  bot.command("jury", async (ctx) => {
+    if (!config.MANAGER_CHAT_ID || String(ctx.chat.id) !== config.MANAGER_CHAT_ID) return ctx.reply(TEXT.fallback, { ...html, reply_markup: rilkaBtn() });
+    const f = juryFunnel();
+    const who = f.people.slice(-15).map((p) => `• ${p.name ?? "без имени"}${p.username ? ` @${p.username}` : ""}${p.visits > 1 ? ` ×${p.visits}` : ""}`).join("\n");
+    await ctx.reply(`Ссылка жюри\nПришли: ${f.came}\nОткрыли ЮKу: ${f.opened}\nРассказали идею: ${f.idea}\nПолучили цену: ${f.price}\nОплатили (тест): ${f.paid}${who ? `\n\n${who}` : ""}`);
   });
   bot.command("help", (ctx) => ctx.reply(TEXT.help, { ...html, reply_markup: rilkaBtn() }));
   bot.command("stop", (ctx) => ctx.reply(TEXT.stopped));

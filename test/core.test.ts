@@ -232,3 +232,16 @@ describe("герои: реквизит не просит фото", () => {
     expect(s.people).toHaveLength(2);
   });
 });
+
+import { juryFunnel, recordJuryVisit } from "../src/db/db.js";
+describe("ссылка жюри", () => {
+  it("считает людей один раз, повторные заходы — визитами", () => {
+    const id = "j" + Date.now();
+    const before = juryFunnel().came;
+    expect(recordJuryVisit(id, "Жюри", "jury")).toBe(true);
+    expect(recordJuryVisit(id, "Жюри", "jury")).toBe(false);
+    const f = juryFunnel();
+    expect(f.came).toBe(before + 1);
+    expect(f.people.find((p) => p.username === "jury")?.visits).toBe(2);
+  });
+});

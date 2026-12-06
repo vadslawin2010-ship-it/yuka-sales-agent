@@ -210,6 +210,39 @@ export function savedEmails(conversationId: string): string[] {
   return rows.map((r) => r.e).filter(Boolean);
 }
 
+// Who came by the jury link (t.me/<bot>?start=jury): for the post-demo count and follow-up messages.
+db.exec(`CREATE TABLE IF NOT EXISTS jury_visits (
+  tg_user TEXT PRIMARY KEY,
+  name TEXT,
+  username TEXT,
+  visits INTEGER NOT NULL DEFAULT 1,
+  first_at INTEGER NOT NULL,
+  last_at INTEGER NOT NULL
+);`);
+
+/** Records a visit; returns true for a new person. */
+export function recordJuryVisit(tgUser: string, name: string | null, username: string | null): boolean {
+  const t = now();
+  const r = db.prepare("UPDATE jury_visits SET visits = visits + 1, last_at = ?, name = COALESCE(?, name), username = COALESCE(?, username) WHERE tg_user = ?").run(t, name, username, tgUser);
+  if (r.changes) return false;
+  db.prepare("INSERT INTO jury_visits (tg_user, name, username, visits, first_at, last_at) VALUES (?, ?, ?, 1, ?, ?)").run(tgUser, name, username, t, t);
+  return true;
+}
+
+/** Jury funnel: came by the link → opened ЮKа → told an idea → got a price → paid. */
+export function juryFunnel() {
+  const q = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
+  const tgs = "SELECT tg_user FROM jury_visits";
+  return {
+    came: q("SELECT COUNT(*) n FROM jury_visits"),
+    opened: q(`SELECT COUNT(DISTINCT tg_chat_id) n FROM conversations WHERE tg_chat_id IN (${tgs})`),
+    idea: q(`SELECT COUNT(DISTINCT c.tg_chat_id) n FROM conversations c JOIN messages m ON m.conversation_id = c.id AND m.role = 'user' WHERE c.tg_chat_id IN (${tgs})`),
+    price: q(`SELECT COUNT(DISTINCT c.tg_chat_id) n FROM conversations c JOIN quotes x ON x.conversation_id = c.id WHERE c.tg_chat_id IN (${tgs})`),
+    paid: q(`SELECT COUNT(DISTINCT c.tg_chat_id) n FROM conversations c JOIN orders o ON o.conversation_id = c.id AND o.status IN ('paid','delivered','refunded') WHERE c.tg_chat_id IN (${tgs})`),
+    people: db.prepare("SELECT name, username, visits, first_at FROM jury_visits ORDER BY first_at").all() as { name: string | null; username: string | null; visits: number; first_at: number }[],
+  };
+}
+
 export function setConversation(id: string, patch: Partial<Pick<Conversation, "email" | "stage" | "mode">>) {
   for (const [k, v] of Object.entries(patch)) {
     if (!["email", "stage", "mode"].includes(k)) continue;
