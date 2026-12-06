@@ -12,7 +12,7 @@ ask() {
   else
     read -rp "$label: " value
   fi
-  [ -z "$value" ] && { echo "  — оставила как было"; return; }
+  [ -z "$value" ] && { echo "  — оставлено как было"; return; }
   KEY="$key" VALUE="$value" python3 - <<'PY'
 import os, re
 key, value = os.environ["KEY"], os.environ["VALUE"].strip()
@@ -27,6 +27,19 @@ open(".env", "w", encoding="utf-8").write("\n".join(lines) + "\n")
 PY
   echo "  ✓ $key записан"
 }
+
+if [ "${1:-}" = "tts" ]; then
+  echo "Вставь API-ключ сервисного аккаунта Yandex Cloud для SpeechKit и нажми Enter (на экране он не виден)."
+  ask YANDEX_TTS_API_KEY "API-ключ SpeechKit"
+  echo "Проверяю голос…"
+  if npx tsx scripts/tts-check.ts >/tmp/yuka-tts-check.log 2>&1; then
+    echo "✓ Голос работает: $(tail -1 /tmp/yuka-tts-check.log)"
+  else
+    echo "✗ SpeechKit не принял ключ:"; tail -2 /tmp/yuka-tts-check.log
+  fi
+  rm -f /tmp/yuka-tts-check.log
+  exit 0
+fi
 
 if [ "${1:-}" = "mcp" ]; then
   echo "Вставь токен MCP хакатона и нажми Enter (на экране он не виден)."

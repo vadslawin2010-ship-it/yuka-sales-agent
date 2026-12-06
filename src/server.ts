@@ -14,6 +14,7 @@ import { emit } from "./events.js";
 import { config } from "./config.js";
 import { verifyInitData } from "./tgauth.js";
 import { registerRilka } from "./rilka.js";
+import { synthesize, ttsConfigured } from "./tts.js";
 import { checkAdminToken, requestView, type Manager } from "./manager.js";
 
 const PUBLIC_DIR = join(fileURLToPath(new URL(".", import.meta.url)), "..", "public");
@@ -33,7 +34,28 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
   await app.register(fastifyStatic, { root: PUBLIC_DIR });
   await registerRilka(app);
 
-  app.get("/api/health", async () => ({ ok: true, llm: llmConfigured() }));
+  app.get("/api/health", async () => ({ ok: true, llm: llmConfigured(), tts: ttsConfigured() }));
+
+  /** ЮKа's voice: text → mp3 through Yandex SpeechKit. Only for live conversations, rate-limited. */
+  const ttsHits = new Map<string, number[]>();
+  app.post("/api/tts", async (req, reply) => {
+    const b = z.object({ conversationId: z.string().uuid(), text: z.string().min(1).max(1500) }).safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "bad request" });
+    if (!ttsConfigured()) return reply.code(503).send({ error: "tts off" });
+    if (!getConversation(b.data.conversationId)) return reply.code(404).send();
+    const t = Date.now();
+    const arr = (ttsHits.get(b.data.conversationId) ?? []).filter((x) => t - x < 60_000);
+    arr.push(t); ttsHits.set(b.data.conversationId, arr);
+    if (arr.length > 40) return reply.code(429).send({ error: "slow down" });
+    try {
+      const audio = await synthesize(b.data.text);
+      return reply.type("audio/mpeg").header("cache-control", "no-store").send(audio);
+    } catch (err) {
+      req.log.error(err);
+      console.error("[tts]", String(err).slice(0, 200));
+      return reply.code(502).send({ error: "tts failed" });
+    }
+  });
 
   /** Opens (or resumes) a conversation before the first message, so the live feed can attach at once. */
   app.post("/api/session", async (req, reply) => {

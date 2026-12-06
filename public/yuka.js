@@ -326,7 +326,7 @@ export function mountChat(root, opts = {}) {
     const sess = opts.session || {};
     const r = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId: state.cid, initData: opts.initData || null, fresh: Boolean(sess.fresh), resume: sess.resume || null }) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
     if (!r) return bubble("yuka", "Сервер недоступен. Обновите страницу чуть позже.");
-    state.cid = r.conversationId; if (!opts.initData) localStorage.setItem("yuka.c", state.cid);
+    state.cid = r.conversationId; out.cid = state.cid; if (!opts.initData) localStorage.setItem("yuka.c", state.cid);
     listen();
     markReady();
     if (r.history?.length) {
@@ -384,6 +384,8 @@ export function mountChat(root, opts = {}) {
     const v = { on: true, phase: "idle", stream: null, ctx: AC ? new AC() : null, an: null, rec: null, raf: 0, timer: 0, t0: Date.now(), steps: new Map(), speakingTimer: 0 };
     state.voice = v;
     unlockSpeech();
+    out.ctx = v.ctx;
+    ready.then(() => warmUp(["Расскажите, какой ролик хотите. Я слушаю.", "Так, секунду…", "Ага, интересно. Дайте подумать…", "Так-так, сейчас прикину…", "Вижу картинку… Сейчас примерю свет и камеру.", "Отлично! Запускаю…"]));
 
     const orb = h("div", { class: "orb" }, h("span", { class: "ring r1" }), h("span", { class: "ring r2" }), h("span", { class: "disc" }), h("span", { class: "face" }));
     const face = orb.querySelector(".face");
@@ -566,7 +568,7 @@ export function mountChat(root, opts = {}) {
     }
 
     mic.addEventListener("click", () => {
-      if (v.phase === "speaking") { window.speechSynthesis?.cancel(); listenNow(); }
+      if (v.phase === "speaking") { stopSpeech(); listenNow(); }
       else if (v.phase === "listening") { if (v.sr || v.an) { stopRec(); setPhase("muted"); } else v.finish?.(); }
       else if (v.phase === "muted") listenNow();
     });
@@ -607,9 +609,10 @@ export function mountChat(root, opts = {}) {
     function closeVoice() {
       v.on = false;
       stopRec();
-      window.speechSynthesis?.cancel();
+      stopSpeech();
       clearInterval(v.timer); clearInterval(v.speakingTimer);
       v.stream?.getTracks().forEach((t) => t.stop());
+      out.ctx = null;
       v.ctx?.close().catch(() => {});
       if (state.sheet && state.sheet.parentNode === v.root) { ui.chat.append(state.sheet); }
       v.root.remove();
@@ -627,7 +630,10 @@ export function mountChat(root, opts = {}) {
   return { send, openVoice, reset: () => { localStorage.removeItem("yuka.c"); location.reload(); } };
 }
 
-// ---------- Speech synthesis (built into the phone; no network) ----------
+// ---------- ЮKа's voice: Yandex SpeechKit through our server, the phone's voice as a fallback ----------
+const out = { cid: null, server: false, ctx: null, src: null };
+fetch("/api/health").then((r) => r.json()).then((j) => { out.server = Boolean(j.tts); }).catch(() => {});
+
 let ruVoice = null;
 function pickVoice() {
   const vs = window.speechSynthesis?.getVoices?.() || [];
@@ -640,8 +646,38 @@ if (window.speechSynthesis) { pickVoice(); window.speechSynthesis.onvoiceschange
 function unlockSpeech() {
   try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; window.speechSynthesis?.speak(u); } catch { /* no TTS */ }
 }
-/** Speaks Russian text; returns false when the device has no speech synthesis. */
+function stopSpeech() {
+  if (out.src) { const s = out.src; out.src = null; try { s.stop(); } catch { /* already stopped */ } }
+  try { window.speechSynthesis?.cancel(); } catch { /* no TTS */ }
+}
+/** Asks the server to synthesize frequent phrases in advance, so they play instantly later. */
+function warmUp(lines) {
+  if (!out.server || !out.cid) return;
+  for (const text of lines) fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId: out.cid, text }) }).catch(() => {});
+}
+/** Speaks Russian text; returns false only when no voice at all is available. */
 function speak(text, onend, rate = 1.05) {
+  if (out.server && out.ctx && out.cid) {
+    speakServer(text, onend).catch(() => { if (!speakSystem(text, onend, rate)) onend(); });
+    return true;
+  }
+  return speakSystem(text, onend, rate);
+}
+async function speakServer(text, onend) {
+  stopSpeech();
+  const res = await fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId: out.cid, text }) });
+  if (!res.ok) throw new Error("tts");
+  if (out.ctx.state === "suspended") await out.ctx.resume().catch(() => {});
+  const buf = await out.ctx.decodeAudioData(await res.arrayBuffer());
+  const src = out.ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(out.ctx.destination);
+  out.src = src;
+  let ended = false;
+  src.onended = () => { if (!ended) { ended = true; if (out.src === src) out.src = null; onend(); } };
+  src.start();
+}
+function speakSystem(text, onend, rate) {
   const ss = window.speechSynthesis;
   if (!ss || typeof SpeechSynthesisUtterance === "undefined") return false;
   ss.cancel();
@@ -657,61 +693,4 @@ function speak(text, onend, rate = 1.05) {
   setTimeout(end, 1500 + text.length * 90);
   ss.speak(u);
   return true;
-}
-
-
-async function b64(blob) {
-  const buf = new Uint8Array(await blob.arrayBuffer());
-  let s = "";
-  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
-async function downscale(file, max) {
-  const img = await createImageBitmap(file);
-  const k = Math.min(1, max / Math.max(img.width, img.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-  return new Promise((res) => c.toBlob((b) => res(b), "image/jpeg", 0.88));
-}
-
-/** Machine panel for the demo page: renders the same feed as a mono log. */
-export function mountMachine(root) {
-  const feed = root.querySelector(".feed");
-  const running = new Map();
-  const counters = { mcp: 0 };
-  const tools = new Set();
-  const item = (cls, mk, text, ms, tool) => {
-    feed.querySelector(".idle")?.remove();
-    const li = h("li", { class: cls }, h("span", { class: "mk" }, mk), h("span", { class: "tx" }, text, tool ? h("span", {}, " · ", h("span", { class: "tool" }, tool)) : null), ms ? h("span", { class: "ms" }, secs(ms)) : null);
-    feed.append(li); feed.scrollTop = feed.scrollHeight;
-    return li;
-  };
-  return {
-    counters, tools,
-    busy: (on) => root.classList.toggle("busy", on),
-    event(e) {
-      const d = e.data || {};
-      if (e.kind === "step") {
-        const key = `${d.tool}:${e.text}`;
-        if (e.status === "running") { running.set(d.tool, item("running", "●", e.text, null, d.tool)); return; }
-        running.get(d.tool)?.remove(); running.delete(d.tool);
-        item(e.status === "fail" ? "fail" : "", e.status === "fail" ? "✕" : "✓", e.text, e.ms, d.tool && d.tool !== "transcribe" ? d.tool : null);
-        return key;
-      }
-      if (e.kind === "mcp") {
-        counters.mcp++; if (d.tool) tools.add(d.tool);
-        running.get(d.tool)?.remove(); running.delete(d.tool);
-        item(e.status === "fail" ? "fail" : "money", e.status === "fail" ? "✕" : "✓", e.text, e.ms, d.tool);
-        return;
-      }
-      if (e.kind === "decision") return void item("", "→", e.text, null, d.tool);
-      if (e.kind === "security") return void item("security", "!", e.text);
-      if (e.kind === "order") {
-        if (d.tool) { counters.mcp++; tools.add(d.tool); }
-        item(e.status === "fail" ? "fail" : "money", e.status === "fail" ? "✕" : "✓", e.text, null, d.tool);
-      }
-    },
-  };
 }

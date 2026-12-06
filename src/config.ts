@@ -11,6 +11,12 @@ const Env = z.object({
   LLM_DIRECTOR_MODEL: z.string().default("google/gemini-3.5-flash"),
   LLM_STT_MODEL: z.string().default("google/gemini-3.1-flash-lite"),
   TELEGRAM_BOT_TOKEN: z.string().default(""),
+  // Yandex SpeechKit (ЮKа's voice). Empty key → the phone's built-in voice.
+  YANDEX_TTS_API_KEY: z.string().default(""),
+  YANDEX_FOLDER_ID: z.string().default(""),
+  YANDEX_TTS_VOICE: z.string().default("alena"),
+  YANDEX_TTS_EMOTION: z.string().default("good"),
+  YANDEX_TTS_SPEED: z.string().default("1.05"),
   MANAGER_CHAT_ID: z.string().default(""),
   RILKA_BASE_URL: z.string().url().default("https://rilka.ru"),
   RILKA_AGENT_SECRET: z.string().default(""),
