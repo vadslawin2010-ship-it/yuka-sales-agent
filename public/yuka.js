@@ -95,7 +95,7 @@ export function mountChat(root, opts = {}) {
       d.foresight?.length ? h("p", { class: "foresight-teaser" }, h("b", {}, "ЮKа подумала за вас: "), d.foresight[0]) : null,
       d.beats?.length ? h("button", { type: "button", class: "btn ghost", onclick: () => openScenario(state.card) }, h("span", { html: ICON.doc, style: "display:grid;width:18px;height:18px" }), "Сценарий по секундам") : null,
       !d.beats?.length && d.prompt ? h("details", {}, h("summary", {}, "Сценарий, который ЮKа написала для нейросети"), h("p", {}, d.prompt)) : null,
-      h("button", { type: "button", class: "btn dark", onclick: () => send(`Делаем за ${rub(d.total_rub)}`) }, `Делаем за ${rub(d.total_rub)}`),
+      h("button", { type: "button", class: "btn dark agree", onclick: (ev) => agree(d, ev.currentTarget) }, `Делаем за ${rub(d.total_rub)}`),
       h("span", { class: "trace", style: "justify-content:center" }, "цена по формуле Рилки · не нейросеть"),
     );
     // One video, one card: a new price or screenplay version replaces it in place.
@@ -225,15 +225,59 @@ export function mountChat(root, opts = {}) {
     flush();
   }
 
+  /** «Делаем»: an instant reaction (magic + photo slots) while the model answers in the background. */
+  async function agree(d, btn) {
+    if (state.agreed === d.quote_id) return;
+    state.agreed = d.quote_id;
+    document.querySelectorAll(".agree").forEach((b) => { b.disabled = true; b.classList.add("going"); b.textContent = "ЮKа запускает…"; });
+    ui.chat.classList.add("magic");
+    setAvatar("working");
+    state.heroes = d.heroes?.length ? d.heroes : ["Вы"];
+    showSlots();
+    state.voice?.card(d);
+    state.voice?.think();
+    try { await send(`Делаем за ${rub(d.total_rub)}`); } finally {
+      ui.chat.classList.remove("magic");
+      document.querySelectorAll(".agree.going").forEach((b) => { b.classList.remove("going"); b.textContent = "Делаем ✓"; });
+    }
+  }
+
+  // Photo slots: one tile per hero, named; a tap opens the camera/gallery; the tile shows the check result.
+  function slotsView(heroes) {
+    const st = state.photos || (state.photos = {});
+    return h("div", { class: "slots", role: "group", "aria-label": "Фото героев" },
+      heroes.map((name) => {
+        const p = st[name];
+        return h("button", { type: "button", class: `slot ${p?.state || ""}`, onclick: () => { state.slotFor = name; ui.file.click(); }, "aria-label": `Фото: ${name}` },
+          p?.url ? h("img", { src: p.url, alt: "" }) : h("span", { class: "plus", html: ICON.plus }),
+          h("span", { class: "name" }, p?.state === "ok" ? `✓ ${name}` : p?.state === "bad" ? `${name}: другое фото` : p?.state === "check" ? "проверяю…" : name));
+      }));
+  }
+  function showSlots() {
+    const heroes = state.heroes || ["Вы"];
+    const node = h("section", { class: "slots-card" }, h("b", {}, "Фото героев"), h("span", { class: "hint" }, "По одному на героя: лицо крупно, при дневном свете. Нажмите на плитку."), slotsView(heroes));
+    if (state.slotsNode?.isConnected) state.slotsNode.replaceWith(node); else add(node);
+    state.slotsNode = node;
+    if (state.voice && state.card) state.voice.card(state.card);
+  }
+
   async function sendPhoto(file) {
     const blob = await downscale(file, 1600);
     const url = URL.createObjectURL(blob);
-    const node = add(h("figure", { class: "media", style: "margin:0" }, h("img", { src: url, alt: "Ваше фото" }), h("span", { class: "scan" }), h("figcaption", { class: "cap" }, "проверяю…")));
+    // Which hero: the tile tapped, else the first one without an accepted photo.
+    const heroes = state.heroes || [];
+    const st = state.photos || (state.photos = {});
+    const target = state.slotFor || heroes.find((n) => st[n]?.state !== "ok") || null;
+    state.slotFor = null;
+    if (target) { st[target] = { url, state: "check" }; if (state.slotsNode) showSlots(); }
+    const node = add(h("figure", { class: "media", style: "margin:0" }, h("img", { src: url, alt: target ? `Фото: ${target}` : "Ваше фото" }), h("span", { class: "scan" }), h("figcaption", { class: "cap" }, target ? `${target} · проверяю…` : "проверяю…")));
     if (!state.firstAt) { state.firstAt = Date.now(); state.onEvent({ kind: "_first", at: state.firstAt }); }
     const j = await call("/api/photo", { data: await b64(blob), mime: "image/jpeg" });
     node.querySelector(".scan")?.remove();
     node.classList.add(j.ok ? "ok" : "bad");
-    node.querySelector(".cap").textContent = j.ok ? `✓ ${j.hero ? `${j.hero} · ` : ""}подходит` : `${j.hero ? `${j.hero}: ` : ""}${j.problem || "не подходит"}`;
+    const who = j.hero || target;
+    node.querySelector(".cap").textContent = j.ok ? `✓ ${who ? `${who} · ` : ""}подходит` : `${who ? `${who}: ` : ""}${j.problem || "не подходит"}`;
+    if (target) { st[target] = { url, state: j.ok ? "ok" : "bad" }; if (state.slotsNode) showSlots(); }
     if (j.reply) { bubble("yuka", j.reply); state.voice?.say(j.reply); }
     flush();
   }
@@ -319,7 +363,7 @@ export function mountChat(root, opts = {}) {
       d.heroes?.length ? h("p", { class: "sheet-heroes" }, `Герои: ${d.heroes.map((x, i) => `${i + 1}. ${x}`).join(", ")}`) : null,
       h("div", { class: "sheet-foot" },
         h("span", { class: "sum" }, h("span", {}, `0:${String(d.duration_s).padStart(2, "0")} · ${d.quality === "hd" ? "HD" : "обычное"} · ${d.people} ${d.people === 1 ? "герой" : "героя"}`), h("b", {}, rub(d.total_rub))),
-        h("button", { type: "button", class: "btn blue", onclick: () => { closeScenario(); send(`Делаем за ${rub(d.total_rub)}`); } }, "Делаем")),
+        h("button", { type: "button", class: "btn blue agree", onclick: (ev) => { closeScenario(); agree(d, ev.currentTarget); } }, "Делаем")),
       state.voice ? null : h("p", { class: "sheet-hint" }, "Хотите что-то поменять — напишите или скажите, ЮKа перепишет нужную сцену"),
     );
     s.scrollTop = 0;
@@ -462,6 +506,7 @@ export function mountChat(root, opts = {}) {
       director: ["Вижу картинку… Сейчас примерю свет и камеру.", "Так, дайте-ка посмотрю, как это снять красиво…", "Продумываю первый кадр… и эмоции героев.", "Сейчас соберу сцены по секундам…"],
       edit: ["Сейчас поправлю эту сцену…", "Так, переписываю этот момент…", "Хорошая мысль. Примеряю…"],
       price: ["И считаю цену…"],
+      go: ["Отлично! Запускаю…", "Ура, делаем! Секунду…", "Супер. Готовлю всё к съёмке…"],
     };
     const used = new Set();
     function thinkAloud(kind) {
@@ -520,6 +565,7 @@ export function mountChat(root, opts = {}) {
     });
 
     v.say = say;
+    v.think = () => thinkAloud("go");
     v.event = (e) => {
       if (e.kind === "step" && e.status === "running" && v.phase === "thinking") {
         const t = e.data?.tool;
@@ -546,8 +592,8 @@ export function mountChat(root, opts = {}) {
         h("div", { class: "top" }, h("b", {}, d.title), h("span", { class: "tc" }, `0:${String(d.duration_s).padStart(2, "0")} · ${d.quality === "hd" ? "HD" : "обычное"}`)),
         h("div", { class: "row" },
           d.beats?.length ? h("button", { type: "button", class: "btn ghost-dark", onclick: () => openScenario(state.card) }, h("span", { html: ICON.doc, style: "display:grid;width:18px;height:18px" }), "Сценарий") : null,
-          h("button", { type: "button", class: "btn blue", onclick: () => send(`Делаем за ${rub(d.total_rub)}`) }, `Делаем за ${rub(d.total_rub)}`)),
-        h("button", { type: "button", class: "link light", onclick: () => ui.file.click() }, "Прислать фото")));
+          h("button", { type: "button", class: "btn blue agree", onclick: (ev) => agree(d, ev.currentTarget) }, `Делаем за ${rub(d.total_rub)}`)),
+        state.agreed ? slotsView(d.heroes || []) : null));
     };
     v.compact = (on) => { v.compactOn = on; v.root.classList.toggle("compact", on); setPhase(v.phase); };
 
