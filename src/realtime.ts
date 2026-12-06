@@ -19,7 +19,9 @@ import { runTool, TOOLS, type ToolCtx } from "./agent/tools.js";
 export const RATE = 44100;
 const VOICE_TOOLS = ["draft_video_spec", "edit_screenplay", "confirm_video", "quote_video", "request_email", "checkout", "request_refund", "call_human"];
 // She said she would do something but did not call a tool: code nudges her once.
-const PROMISE = /(рассчита|посчита|прикин|напиш[уе] сценар|соберу|подготовлю|обновлю|поправлю|перепиш|запуска)/i;
+const PROMISE = /(рассчита|посчита|прикин|напиш[уе] сценар|соберу|подготовлю|обновлю|поправлю|перепиш|запуска|покажу|оформлю)/i;
+const ASKED_CONFIRM = /подтвержда|делаем\?|согласны|запускаем\?/i;
+const YES = /^(да|ага|угу|конечно|подтвержда|делаем|давай|давайте|согласен|согласна|ок|окей|супер|отлично|запускай)/i;
 
 export const realtimeConfigured = () => Boolean(config.YANDEX_API_KEY && config.YANDEX_FOLDER_ID);
 
@@ -72,6 +74,7 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
   const queue: Buffer[] = [];
   let agentText = "";
   let toolInResponse = false;
+  let askedConfirm = false;
   let responses = 0;
   let toolsSeen = 0;
   let nudged = 0;
@@ -82,7 +85,7 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
       instructions: instructions(cid),
       output_modalities: ["audio"],
       audio: {
-        input: { format: { type: "audio/pcm", rate: RATE }, turn_detection: { type: "server_vad", threshold: 0.5, silence_duration_ms: 700 } },
+        input: { format: { type: "audio/pcm", rate: RATE }, turn_detection: { type: "server_vad", threshold: 0.6, silence_duration_ms: 1300 } },
         // Voice of the AI Studio agent (София, LiveTTS, разговорная); our instructions and tools win over the agent's own prompt.
         output: { format: { type: "audio/pcm", rate: RATE }, voice: config.YANDEX_REALTIME_VOICE, role: config.YANDEX_REALTIME_ROLE },
       },
@@ -117,7 +120,21 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
         avatar(cid, "thinking");
         break;
       case "conversation.item.input_audio_transcription.completed":
-        if (e.transcript) { save(cid, "user", e.transcript); send({ type: "user_text", text: e.transcript }); }
+        if (e.transcript) {
+          save(cid, "user", e.transcript);
+          send({ type: "user_text", text: e.transcript });
+          // «Подтверждаете?» → «да»: code confirms at once, the photo tiles appear without waiting for the model.
+          if (askedConfirm && YES.test(e.transcript.trim())) {
+            askedConfirm = false;
+            const q = db.prepare("SELECT id FROM quotes WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1").get(cid) as { id: string } | undefined;
+            if (q) {
+              const r = await runTool("confirm_video", JSON.stringify({ quote_id: q.id }), makeCtx(cid));
+              if (r.ok && up.readyState === WebSocket.OPEN) {
+                up.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "[система: клиент подтвердил, плитки для фото уже на экране — confirm_video вызывать не нужно. Коротко попроси фото, назвав героев.]" }] } }));
+              }
+            }
+          }
+        }
         break;
       case "response.output_text.delta":
       case "response.output_audio_transcript.delta":
@@ -125,6 +142,7 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
         break;
       case "response.done": {
         const said = agentText;
+        if (said) askedConfirm = ASKED_CONFIRM.test(said);
         if (agentText) { save(cid, "assistant", agentText); send({ type: "agent_done", text: agentText }); agentText = ""; }
         if (!toolInResponse && PROMISE.test(said) && nudged < 2 && up.readyState === WebSocket.OPEN) {
           // Wait a moment: the tool call often comes in the next response by itself.

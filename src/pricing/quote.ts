@@ -13,12 +13,13 @@ export const VideoSpec = z
       .array(
         z.object({
           id: z.string().min(1).max(40),
-          kind: z.enum(["person", "pet"]).default("person"),
+          // object: the client's own thing that must look like theirs — car, house, guitar (photo needed too)
+          kind: z.enum(["person", "pet", "object"]).default("person"),
           photo_hint: z.string().min(3).max(200),
         }),
       )
       .min(1)
-      .max(3),
+      .max(4),
     duration_s: z.number().int().min(4).max(30),
     quality: z.enum(["sd", "hd"]),
     shots: z.number().int().min(1).max(3),
@@ -63,7 +64,7 @@ export function priceSpec(spec: Pick<VideoSpec, "duration_s" | "quality" | "peop
   const base = Math.round((PRICING.basePer10s[spec.quality] * spec.duration_s) / 10);
   const lines: PriceLine[] = [{ label: `${spec.duration_s} с, ${QUALITY_LABEL[spec.quality]}`, rub: base }];
   const extra = spec.people.length - 1;
-  if (extra > 0) lines.push({ label: extra === 1 ? "второй герой в кадре" : `ещё ${extra} героя в кадре`, rub: PRICING.extraPerson * extra });
+  if (extra > 0) lines.push({ label: extra === 1 ? "второй герой в кадре" : `ещё ${extra} ${extra < 5 ? "героя" : "героев"} в кадре`, rub: PRICING.extraPerson * extra });
   if (spec.shots > 1) lines.push({ label: spec.shots - 1 === 1 ? "дополнительная сцена" : `${spec.shots - 1} доп. сцены`, rub: PRICING.extraShot * (spec.shots - 1) });
   const raw = lines.reduce((s, l) => s + l.rub, 0);
   const total = clamp(roundTo(raw, PRICING.roundTo), PRICING.min, PRICING.max);

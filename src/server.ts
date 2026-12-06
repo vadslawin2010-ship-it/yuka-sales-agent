@@ -125,7 +125,8 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
     if (!conv) return reply.code(404).send();
     if (limited(conv.id)) return reply.code(429).send({ reply: "Давайте чуть помедленнее." });
     const started = Date.now();
-    const { id, n, verdict } = await savePhoto(conv.id, Buffer.from(body.data.data, "base64"), body.data.mime);
+    const next = heroState(conv.id, false)?.hero as { id: string; kind?: string } | undefined;
+    const { id, n, verdict } = await savePhoto(conv.id, Buffer.from(body.data.data, "base64"), body.data.mime, next ? { id: next.id, kind: next.kind ?? "person" } : undefined);
     emit({ conversationId: conv.id, kind: "step", text: verdict.ok ? `Проверила фото ${n}: подходит` : `Проверила фото ${n}: не подходит`, data: { tool: "check_photo", photo_id: id, ok: verdict.ok, problem: verdict.problem }, ms: Date.now() - started, status: verdict.ok ? "done" : "fail" });
     try {
       const hero = heroState(conv.id, verdict.ok)?.hero.id ?? null;

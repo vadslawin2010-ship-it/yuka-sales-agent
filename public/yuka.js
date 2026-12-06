@@ -247,6 +247,7 @@ export function mountChat(root, opts = {}) {
     state.heroes = data.heroes?.length ? data.heroes : state.heroes || ["Вы"];
     showSlots();
     if (state.card) state.voice?.card(state.card);
+    else state.voice?.slots();
   }
 
   // «Собираю ролик»: a live placeholder while the director writes and the price is computed.
@@ -301,6 +302,7 @@ export function mountChat(root, opts = {}) {
     if (state.slotsNode?.isConnected) state.slotsNode.replaceWith(node); else add(node);
     state.slotsNode = node;
     if (state.voice && state.card) state.voice.card(state.card);
+    else if (state.voice) state.voice.slots();
   }
 
   async function sendPhoto(file) {
@@ -728,6 +730,11 @@ export function mountChat(root, opts = {}) {
           d.beats?.length ? h("button", { type: "button", class: "btn ghost-dark", onclick: () => openScenario(state.card) }, h("span", { html: ICON.doc, style: "display:grid;width:18px;height:18px" }), "Сценарий") : null,
           h("button", { type: "button", class: "btn blue agree", onclick: (ev) => agree(d, ev.currentTarget) }, `Делаем за ${rub(d.total_rub)}`)),
         state.agreed ? slotsView(d.heroes || []) : null));
+    };
+    v.slots = () => {
+      v.root.classList.add("has-card");
+      cardBox.replaceChildren(h("div", { class: "vcard-in" }, h("b", {}, "Фото героев"), slotsView(state.heroes || ["Вы"])));
+      setPhase(v.phase);
     };
     v.building = (on, label) => {
       if (on) {
