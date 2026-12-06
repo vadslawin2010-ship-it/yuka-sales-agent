@@ -167,5 +167,7 @@ describe("лента событий", () => {
     expect(out).toContain(url);
     expect(out).toContain("a***@yandex.ru");
     expect(out).not.toContain("a".repeat(40));
+    const q = "8d6f1e99-8983-4177-82fa-6f5c3f8ddb42";
+    expect(mask(JSON.stringify({ quote_id: q }))).toContain(q);
   });
 });

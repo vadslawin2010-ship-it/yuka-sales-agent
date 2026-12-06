@@ -36,11 +36,12 @@ export function avatar(conversationId: string, state: AvatarState) {
 
 /** Masks e-mails and long tokens before anything reaches logs or the visible feed. */
 export function mask(s: string): string {
-  // Links (the YooKassa payment page) pass untouched: their order id looks like a token but must reach the client.
+  // Links (the YooKassa payment page) pass untouched.
   const links: string[] = [];
   const kept = s.replace(/https?:\/\/[^\s"'<>]+/g, (u) => `\u0000${links.push(u) - 1}\u0000`);
   return kept
     .replace(/([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+)/g, "$1***@$2")
-    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "***")
+    // Ids (uuid: quote, order, payment) are not secrets and the client needs them; long opaque tokens are hidden.
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, (t) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t) ? t : "***"))
     .replace(/\u0000(\d+)\u0000/g, (_, i: string) => links[Number(i)]!);
 }

@@ -85,19 +85,23 @@ export function mountChat(root, opts = {}) {
     if (d.type === "spec") { state.card = d; state.voice?.card(d); if (state.sheet) renderScenario(d); }
     const lines = (d.lines || []).flatMap((l) => [h("dt", {}, l.label), h("dd", {}, rub(l.rub))]);
     const meta = d.type === "spec" ? `0:${String(d.duration_s).padStart(2, "0")} · 9:16 · ${d.quality === "hd" ? "HD" : "обычное"}` : `0:${String(d.duration_s).padStart(2, "0")} · готовый тренд`;
-    add(h("article", { class: "card" },
+    const node = h("article", { class: "card" },
       h("div", { class: "top" }, h("div", { class: "poster" }),
         h("div", { style: "display:flex;flex-direction:column;gap:6px" }, h("h3", {}, d.title), h("span", { class: "tc" }, meta), h("span", { class: "sub" }, d.scene || ""))),
       d.heroes?.length ? h("ol", { class: "heroes", "aria-label": "Герои и фото" }, d.heroes.map((name, i) => h("li", {}, h("span", { class: "n" }, String(i + 1)), h("span", {}, name), h("span", { class: "tc" }, "фото")))) : null,
       h("dl", {}, lines, h("dt", { class: "total" }, "Итого"), h("dd", { class: "total" }, rub(d.total_rub))),
-      d.cheaper ? h("div", { class: "cheaper" }, h("span", {}, `${d.cheaper.change} — `, h("b", {}, rub(d.cheaper.total))), h("button", { type: "button", class: "btn sm", onclick: () => send(`Давайте дешевле: ${d.cheaper.change}`) }, "Выбрать")) : null,
+      d.cheaper && d.type !== "spec" ? h("div", { class: "cheaper" }, h("span", {}, `${d.cheaper.change} — `, h("b", {}, rub(d.cheaper.total))), h("button", { type: "button", class: "btn sm", onclick: () => send(`Давайте дешевле: ${d.cheaper.change}`) }, "Выбрать")) : null,
       d.type === "spec" && d.quote_id ? params(d) : null,
       d.foresight?.length ? h("p", { class: "foresight-teaser" }, h("b", {}, "ЮKа подумала за вас: "), d.foresight[0]) : null,
       d.beats?.length ? h("button", { type: "button", class: "btn ghost", onclick: () => openScenario(state.card) }, h("span", { html: ICON.doc, style: "display:grid;width:18px;height:18px" }), "Сценарий по секундам") : null,
       !d.beats?.length && d.prompt ? h("details", {}, h("summary", {}, "Сценарий, который ЮKа написала для нейросети"), h("p", {}, d.prompt)) : null,
       h("button", { type: "button", class: "btn dark", onclick: () => send(`Делаем за ${rub(d.total_rub)}`) }, `Делаем за ${rub(d.total_rub)}`),
       h("span", { class: "trace", style: "justify-content:center" }, "цена по формуле Рилки · не нейросеть"),
-    ));
+    );
+    // One video, one card: a new price or screenplay version replaces it in place.
+    if (d.type === "spec" && state.cardNode?.isConnected) { state.cardNode.replaceWith(node); node.classList.add("updated"); }
+    else add(node);
+    if (d.type === "spec") state.cardNode = node;
   }
 
   /** Duration and quality: one tap, code reprices, no questions from the model. */
@@ -371,8 +375,44 @@ export function mountChat(root, opts = {}) {
       return Math.sqrt(sum / a.length);
     };
 
+    // Live recognition (Chrome, Safari): words appear while you speak, no server round trip for the transcript.
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    function listenLive() {
+      setPhase("listening");
+      caption.textContent = "";
+      const r = new SR();
+      r.lang = "ru-RU"; r.interimResults = true; r.continuous = true;
+      let finalText = "", silence = 0, heard = false;
+      r.onresult = (e) => {
+        let interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const res = e.results[i];
+          if (res.isFinal) finalText += res[0].transcript + " "; else interim += res[0].transcript;
+        }
+        heard = true;
+        caption.textContent = (finalText + interim).trim();
+        orb.style.setProperty("--lvl", "0.8"); setTimeout(() => orb.style.setProperty("--lvl", "0"), 180);
+        clearTimeout(silence);
+        silence = setTimeout(() => r.stop(), 1000);
+      };
+      r.onerror = (e) => { if (["not-allowed", "service-not-allowed", "network", "audio-capture", "language-not-supported"].includes(e.error)) v.srBroken = true; };
+      r.onend = () => {
+        clearTimeout(silence);
+        if (v.sr !== r) return;
+        v.sr = null;
+        if (!v.on || v.phase !== "listening") return;
+        const text = (finalText || caption.textContent).trim();
+        if (!text || !heard) return listenNow();
+        thinkAloud("heard");
+        send(text);
+      };
+      v.sr = r;
+      try { r.start(); } catch { v.srBroken = true; v.sr = null; listenNow(); }
+    }
+
     async function listenNow() {
       if (!v.on) return;
+      if (SR && !v.srBroken) return listenLive();
       if (!v.stream) {
         try {
           v.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -410,14 +450,35 @@ export function mountChat(root, opts = {}) {
     }
 
     function stopRec() {
+      if (v.sr) { const r = v.sr; v.sr = null; try { r.abort(); } catch { /* already stopped */ } }
       cancelAnimationFrame(v.raf);
       if (v.rec && v.rec.state !== "inactive") { v.rec.onstop = null; v.rec.stop(); }
       v.rec = null;
     }
 
+    // While the models work ЮKа thinks aloud, like a director over a screenplay.
+    const AL = {
+      heard: ["Так, секунду…", "Ага, интересно. Дайте подумать…", "Так-так, сейчас прикину…", "Понимаю. Сейчас соберу…", "Ммм, нравится. Секунду…"],
+      director: ["Вижу картинку… Сейчас примерю свет и камеру.", "Так, дайте-ка посмотрю, как это снять красиво…", "Продумываю первый кадр… и эмоции героев.", "Сейчас соберу сцены по секундам…"],
+      edit: ["Сейчас поправлю эту сцену…", "Так, переписываю этот момент…", "Хорошая мысль. Примеряю…"],
+      price: ["И считаю цену…"],
+    };
+    const used = new Set();
+    function thinkAloud(kind) {
+      setPhase("thinking");
+      if (v.speaking) return;
+      const pool = AL[kind].filter((x) => !used.has(x));
+      const line = (pool.length ? pool : AL[kind])[Math.floor(Math.random() * (pool.length || AL[kind].length))];
+      used.add(line); if (used.size > 8) used.clear();
+      phase.textContent = line;
+      v.speaking = true;
+      const done = () => { v.speaking = false; if (v.pending) { const t = v.pending; v.pending = null; say(t); } };
+      if (!speak(line, done, 1.12)) setTimeout(done, 700);
+    }
+
     function finish(rec, chunks) {
       cancelAnimationFrame(v.raf);
-      setPhase("thinking");
+      thinkAloud("heard");
       caption.textContent = "";
       rec.onstop = async () => {
         v.rec = null;
@@ -439,6 +500,7 @@ export function mountChat(root, opts = {}) {
 
     function say(text) {
       if (!v.on) return;
+      if (v.speaking) { v.pending = text; return; }
       stopRec();
       setPhase("speaking");
       // Captions appear word by word while ЮKа speaks, like subtitles.
@@ -453,12 +515,18 @@ export function mountChat(root, opts = {}) {
 
     mic.addEventListener("click", () => {
       if (v.phase === "speaking") { window.speechSynthesis?.cancel(); listenNow(); }
-      else if (v.phase === "listening") { if (v.an) { stopRec(); setPhase("muted"); } else v.finish?.(); }
+      else if (v.phase === "listening") { if (v.sr || v.an) { stopRec(); setPhase("muted"); } else v.finish?.(); }
       else if (v.phase === "muted") listenNow();
     });
 
     v.say = say;
     v.event = (e) => {
+      if (e.kind === "step" && e.status === "running" && v.phase === "thinking") {
+        const t = e.data?.tool;
+        if (t === "draft_video_spec") thinkAloud("director");
+        else if (t === "edit_screenplay") thinkAloud("edit");
+        else if (t === "quote_video") thinkAloud("price");
+      }
       if (e.kind === "step") {
         const key = `${e.data?.tool}:${e.text}`;
         let li = v.steps.get(key);
@@ -518,14 +586,14 @@ function unlockSpeech() {
   try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; window.speechSynthesis?.speak(u); } catch { /* no TTS */ }
 }
 /** Speaks Russian text; returns false when the device has no speech synthesis. */
-function speak(text, onend) {
+function speak(text, onend, rate = 1.05) {
   const ss = window.speechSynthesis;
   if (!ss || typeof SpeechSynthesisUtterance === "undefined") return false;
   ss.cancel();
   const u = new SpeechSynthesisUtterance(text.replace(/[«»"*_#]/g, "").replace(/₽/g, " рублей"));
   u.lang = "ru-RU";
   if (ruVoice) u.voice = ruVoice;
-  u.rate = 1.05;
+  u.rate = rate;
   let ended = false;
   const end = () => { if (!ended) { ended = true; onend(); } };
   u.onend = end; u.onerror = end;
