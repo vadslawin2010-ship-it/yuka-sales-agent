@@ -312,3 +312,29 @@ a { color: var(--link); }
 .mailform .btn { height: 48px; }
 .mailform.used { opacity: 0.6; }
 .card.updated { animation: rise 0.25s ease-out; box-shadow: 0 0 0 2px var(--lime); }
+
+/* ---------- dark theme: follows Telegram (html[data-theme=dark], set in app.html) ---------- */
+html[data-theme="dark"] {
+  --ink: #e6edf5;
+  --ink-2: rgba(230, 237, 245, 0.72);
+  --ink-3: rgba(230, 237, 245, 0.55);
+  --bg: #0b1a2c;
+  --surface: #12263d;
+  --blue-50: #17345a;
+  --blue-100: #284b75;
+  --link: #5aa9ff;
+  color-scheme: dark;
+}
+html[data-theme="dark"] body { background: var(--bg); }
+html[data-theme="dark"] :is(.b.yuka, .chip, .card, .btn.sm, .pay, .progress, .receipt, .composer, .entry, .start .new, .start .sess, .sheet, .sheet-foot, .mailform, .seg button) { background: var(--surface); }
+html[data-theme="dark"] .start .halo::after { background: var(--surface); }
+html[data-theme="dark"] :is(.composer input[type="text"], .mailform input) { background: var(--bg); color: var(--ink); }
+/* Elements that used ink as a dark fill keep a dark or blue fill with white text */
+html[data-theme="dark"] :is(.b.me, .btn.dark, .icon-btn.send, .seg button[aria-pressed="true"]) { background: var(--blue); border-color: var(--blue); color: #fff; }
+html[data-theme="dark"] :is(.card details p, .poster) { background: #061220; }
+html[data-theme="dark"] :is(.pay.done .btn, .vcard .paid, .vbtn.light) { color: #0a2540; }
+html[data-theme="dark"] .voice { background: #0a2540; }
+html[data-theme="dark"] .beats li.changed { background: #1f3b1a; }
+html[data-theme="dark"] .beats .mark { color: var(--lime); }
+html[data-theme="dark"] .media .cap { background: rgba(6, 18, 32, 0.88); }
+html[data-theme="dark"] .chat { box-shadow: none; }

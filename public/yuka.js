@@ -43,8 +43,8 @@ export function mountChat(root, opts = {}) {
   ui.avatar = h("span", { class: "av" });
   ui.status = h("span", {}, STATUS.idle);
   ui.head = h("div", { class: "chat-head" },
-    opts.onBack ? h("button", { type: "button", "aria-label": "К списку роликов", class: "icon-btn", style: "width:36px;height:36px;background:none;color:#0a2540", html: ICON.back, onclick: () => { state.voice?.close(); opts.onBack(); } })
-      : opts.back ? h("a", { href: opts.back, "aria-label": "Назад", class: "icon-btn", style: "width:36px;height:36px;background:none;color:#0a2540", html: ICON.back }) : null,
+    opts.onBack ? h("button", { type: "button", "aria-label": "К списку роликов", class: "icon-btn", style: "width:36px;height:36px;background:none;color:var(--ink)", html: ICON.back, onclick: () => { state.voice?.close(); opts.onBack(); } })
+      : opts.back ? h("a", { href: opts.back, "aria-label": "Назад", class: "icon-btn", style: "width:36px;height:36px;background:none;color:var(--ink)", html: ICON.back }) : null,
     ui.avatar,
     h("div", { class: "who" }, h("b", {}, "ЮKа"), ui.status),
     opts.onNew ? h("button", { class: "human new", type: "button", onclick: () => { state.voice?.close(); opts.onNew(); } }, h("span", { html: ICON.plus, style: "display:grid;width:16px;height:16px" }), "Новый ролик")
@@ -150,7 +150,7 @@ export function mountChat(root, opts = {}) {
     const steps = ["Оплату подтвердила ЮKassa", "Чек", "Снимаем ролик в Рилке", "Пришлю ролик сюда"].map((t) => h("li", {}, h("i"), h("span", {}, t), h("em")));
     const bar = h("i");
     const av = h("span", { html: yukaSVG("happy", 64) });
-    const node = add(h("article", { class: "progress" }, h("div", { class: "hero" }, av, h("div", {}, h("b", {}, "Оплата прошла!"), h("div", { class: "sub", style: "font-size:14px;color:rgba(10,37,64,.7)" }, "Ролик уже снимается."))), h("div", { class: "track" }, bar), h("ol", { class: "steps" }, steps)));
+    const node = add(h("article", { class: "progress" }, h("div", { class: "hero" }, av, h("div", {}, h("b", {}, "Оплата прошла!"), h("div", { class: "sub", style: "font-size:14px;color:var(--ink-2)" }, "Ролик уже снимается."))), h("div", { class: "track" }, bar), h("ol", { class: "steps" }, steps)));
     const time = new Date().toTimeString().slice(0, 5);
     steps[0].className = "ok"; steps[0].querySelector("em").textContent = time;
     steps[2].className = "on"; steps[2].querySelector("em").textContent = "идёт";

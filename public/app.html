@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/yuka-avatar.css">
 <link rel="stylesheet" href="/yuka.css">
 <style>
-  html, body { background: #EDF0F3; overscroll-behavior: none; }
+  html, body { background: var(--bg); overscroll-behavior: none; }
   .chat.full { height: var(--tg-viewport-stable-height, 100dvh); }
 </style>
 </head>
@@ -31,14 +31,19 @@
   const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
   const NEXT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#0070F0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>';
 
+  // Light or dark, as in the user's Telegram; switches live with it.
+  const theme = () => { document.documentElement.dataset.theme = tg?.colorScheme === "dark" ? "dark" : "light"; };
+  theme();
   // ЮKа mode: Telegram's own header and bottom bar turn ЮKassa blue while ЮKа is open.
   const paint = (on) => {
     if (!tg) return;
-    tg.setHeaderColor?.(on ? "#0070F0" : "bg_color");
-    tg.setBackgroundColor?.(on ? "#EDF0F3" : "bg_color");
+    const dark = tg.colorScheme === "dark";
+    tg.setHeaderColor?.(on ? (dark ? "#0A2540" : "#0070F0") : "bg_color");
+    tg.setBackgroundColor?.(on ? (dark ? "#0B1A2C" : "#EDF0F3") : "bg_color");
     if (tg.isVersionAtLeast?.("7.10")) tg.setBottomBarColor?.(on ? "#0A2540" : "bottom_bar_bg_color");
   };
   paint(true);
+  tg?.onEvent?.("themeChanged", () => { theme(); paint(true); });
   // Opened from the Rilka app: Telegram's Back returns to the trends with Rilka colors.
   const fromRilka = new URLSearchParams(location.search).get("from") === "rilka" || document.referrer.includes("/tg");
   if (fromRilka && tg?.BackButton) {
