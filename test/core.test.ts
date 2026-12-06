@@ -201,3 +201,17 @@ describe("почта для чека запоминается", () => {
     expect(savedEmails(ensureConversation("web").id)).toEqual([]);
   });
 });
+
+import { mandatoryStep } from "../src/realtime.js";
+describe("дирижёр голосового режима", () => {
+  it("идея без сценария → режиссёр; почта при готовой цене → оплата; остальное — модель", () => {
+    const c = ensureConversation("web");
+    expect(mandatoryStep(c.id, "Хочу ролик, как я улыбаюсь на краю света")).toBe("draft_video_spec");
+    expect(mandatoryStep(c.id, "привет")).toBeNull();
+    expect(mandatoryStep(c.id, "почта me@mail.ru")).toBeNull(); // no price yet
+    saveQuote({ conversation_id: c.id, kind: "spec", ref: "x", title: "t", total_rub: 290, lines: "[]" });
+    expect(mandatoryStep(c.id, "Почта для чека: me@mail.ru")).toBe("checkout");
+    expect(mandatoryStep(c.id, "Пусть в конце пёс виляет хвостом")).toBeNull();
+    expect(mandatoryStep(c.id, "[система: фото подошло]")).toBeNull();
+  });
+});

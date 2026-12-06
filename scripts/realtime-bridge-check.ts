@@ -16,11 +16,11 @@ ws.on("message", (data, isBinary) => {
   const e = JSON.parse(String(data));
   if (e.type === "agent_delta") return;
   log(e.type, String(e.text ?? e.name ?? e.message ?? "").slice(0, 220), e.type === "agent_done" ? `(audio ${audio} B)` : "");
-  const turns = ["Хочу ролик, как мой пёс Рекс даёт мне лапу на кухне", "Пусть в конце Рекс ещё и виляет хвостом и лает от радости"];
+  const turns = ["Хочу короткий ролик, как я улыбаюсь на краю света", "Да, подтверждаю", "[система: клиент прислал фото для героя «Вы»: подходит. Фото всех героев есть, на экране уже поле для почты: попроси почту для чека одной фразой. Скажи это коротко и тепло.]", "Почта для чека: test@example.com"];
   // Next client line only after ЮKа has been quiet for 4 s (she may speak, call tools, speak again).
   if (e.type === "ready" || e.type === "agent_done" || e.type === "tool") {
     clearTimeout(quiet);
-    quiet = setTimeout(() => { const t = turns[step++]; if (t) { log("client:", t); ws.send(JSON.stringify({ type: "say", text: t })); } else { log("done, audio bytes:", audio); process.exit(0); } }, e.type === "ready" ? 300 : 4000);
+    quiet = setTimeout(() => { const t = turns[step++]; if (t) { log("client:", t); ws.send(JSON.stringify({ type: "say", text: t })); } else { log("done, audio bytes:", audio); process.exit(0); } }, e.type === "ready" ? 300 : 6000);
   }
 });
 ws.on("unexpected-response", (_q, r) => { log("HTTP", r.statusCode); process.exit(1); });

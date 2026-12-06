@@ -333,14 +333,16 @@ export function mountChat(root, opts = {}) {
     if (target) { st[target] = { url, state: "check" }; if (state.slotsNode) showSlots(); }
     const node = add(h("figure", { class: "media", style: "margin:0" }, h("img", { src: url, alt: target ? `Фото: ${target}` : "Ваше фото" }), h("span", { class: "scan" }), h("figcaption", { class: "cap" }, target ? `${target} · проверяю…` : "проверяю…")));
     if (!state.firstAt) { state.firstAt = Date.now(); state.onEvent({ kind: "_first", at: state.firstAt }); }
-    const j = await call("/api/photo", { data: await b64(blob), mime: "image/jpeg" });
+    const live = state.voice?.rt?.readyState === 1;
+    const j = await call("/api/photo", { data: await b64(blob), mime: "image/jpeg", voice: live });
     node.querySelector(".scan")?.remove();
     node.classList.add(j.ok ? "ok" : "bad");
     const who = j.hero || target;
     node.querySelector(".cap").textContent = j.ok ? `✓ ${who ? `${who} · ` : ""}подходит` : `${who ? `${who}: ` : ""}${j.problem || "не подходит"}`;
     if (target) { st[target] = { url, state: j.ok ? "ok" : "bad" }; if (state.slotsNode) showSlots(); }
     if (state.voice?.rt?.readyState === 1) {
-      state.voice.rtSay(`[система: клиент прислал фото${who ? ` для героя «${who}»` : ""}: ${j.ok ? "подходит" : `не подходит — ${j.problem || "лицо плохо видно"}`}. Скажи коротко, что дальше.]`);
+      const next = j.allDone ? "Фото всех героев есть, на экране уже поле для почты: попроси почту для чека одной фразой." : j.ok ? (j.next ? `Дальше нужно фото: «${j.next}».` : "") : "Попроси другое фото этого героя и объясни, какое нужно.";
+      state.voice.rtSay(`[система: клиент прислал фото${who ? ` для героя «${who}»` : ""}: ${j.ok ? "подходит" : `не подходит — ${j.problem || "лицо плохо видно"}`}. ${next} Скажи это коротко и тепло.]`);
     } else if (j.reply) { bubble("yuka", j.reply); state.voice?.say(j.reply); }
     flush();
   }
@@ -752,6 +754,7 @@ export function mountChat(root, opts = {}) {
       if (e.kind === "order" && e.text === "Оплата прошла") cardBox.replaceChildren(h("p", { class: "paid" }, "Оплата прошла — ролик уже снимается"));
     };
     v.card = (d) => {
+      if (state.mailNode?.isConnected && !state.mailNode.classList.contains("used")) return v.mail();
       v.root.classList.add("has-card"); setPhase(v.phase);
       cardBox.replaceChildren(h("div", { class: "vcard-in" },
         h("div", { class: "top" }, h("b", {}, d.title), h("span", { class: "tc" }, `0:${String(d.duration_s).padStart(2, "0")} · ${d.quality === "hd" ? "HD" : "обычное"}`)),

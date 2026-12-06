@@ -56,9 +56,11 @@ function instructions(cid: string): string {
 - как только понятно, кто в кадре и что происходит, СРАЗУ вызови draft_video_spec — он пишет сценарий и сразу считает цену; детали не уточняй, режиссёр продумает сам;
 - обещаешь «посчитаю», «напишу» — в этом же ответе вызывай инструмент, иначе клиент ждёт впустую;
 - после карточки: в двух фразах что получится, цена, «Подтверждаете?»; на «да» — сразу confirm_video; фото и почту до этого не проси;
-- правки сюжета — edit_screenplay; перед вызовом инструмента скажи короткую тёплую фразу вроде «Секундочку, сейчас всё продумаю…»;
+- правки сюжета — edit_screenplay; инструмент вызывай сразу, без слов перед ним (пока он работает, клиент видит на экране, что ты собираешь ролик), а говори уже после — по его ответу;
 - голосом обсуждаете только идею и сценарий; фото, почта, длительность, качество и оплата — на экране, кнопками, голосом — одна подсказка;
-- цены называй только из ответа инструментов.
+- цены называй только из ответа инструментов;
+- порядок всегда: сценарий и цена → «Подтверждаете?» → фото всех героев (каждое фото проверяет система и пишет тебе заметку — скажи, подошло ли) → почта для чека (поле на экране) → оплата → ролик примерно через 5 минут; ничего сверх этого (скриншоты, превью, звонки) не обещай;
+- когда клиент прислал почту — сразу вызови checkout с последним quote_id.
 ${state ? `\n${state}` : ""}${past ? `\n\nНедавний разговор (текстом):\n${past}` : ""}`;
 }
 
@@ -76,6 +78,24 @@ function save(cid: string, role: "user" | "assistant", text: string) {
   db.prepare("INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)").run(cid, role, JSON.stringify({ role, content: text.trim() }), now());
 }
 
+const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/;
+
+/**
+ * The conductor: code decides which step is mandatory now, so the voice model cannot skip or reorder steps.
+ * Returns the tool to force, or null to let the model answer freely.
+ */
+export function mandatoryStep(cid: string, text: string): string | null {
+  if (text.startsWith("[система")) return null;
+  const quote = db.prepare("SELECT id FROM quotes WHERE conversation_id = ? AND kind = 'spec' ORDER BY created_at DESC LIMIT 1").get(cid) as { id: string } | undefined;
+  if (EMAIL.test(text)) {
+    const active = db.prepare("SELECT 1 FROM orders WHERE conversation_id = ? AND status IN ('pending','paid','delivered') LIMIT 1").get(cid);
+    return quote && !active ? "checkout" : null;
+  }
+  const words = text.trim().split(/\s+/).length;
+  if (!quote && words >= 4) return "draft_video_spec";
+  return null;
+}
+
 /** One live session: browser socket ↔ Yandex socket. */
 function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx) {
   const send = (o: unknown) => client.readyState === WebSocket.OPEN && client.send(JSON.stringify(o));
@@ -88,6 +108,42 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
   let responses = 0;
   let toolsSeen = 0;
   let nudged = 0;
+  let dropCurrent = false; // the auto-answer is being replaced by a forced step: do not play it
+  let forcedOnce = 0;
+  /** Replace whatever the model started with a mandatory tool call. */
+  const force = (name: string, cancelFirst: boolean) => {
+    if (up.readyState !== WebSocket.OPEN) return;
+    forcedOnce++;
+    const mark = forcedOnce;
+    const go = () => {
+      if (mark !== forcedOnce || up.readyState !== WebSocket.OPEN) return;
+      forcing = { name, tries: (forcing?.name === name ? forcing.tries : 0) + 1 };
+      forcedOnce++;
+      up.send(JSON.stringify({ type: "response.create", response: { tool_choice: { type: "function", name } } }));
+    };
+    if (cancelFirst) { dropCurrent = true; up.send(JSON.stringify({ type: "response.cancel" })); pendingGo = go; setTimeout(go, 700); }
+    else go();
+  };
+  let pendingGo: (() => void) | null = null;
+  let forcing: { name: string; tries: number } | null = null;
+  /** A client turn (voice transcript or text from the screen): confirm by code, force a step, or let the model answer. */
+  const onClientTurn = async (text: string, viaVoice: boolean) => {
+    if (askedConfirm && YES.test(text.trim())) {
+      askedConfirm = false;
+      const q = db.prepare("SELECT id FROM quotes WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1").get(cid) as { id: string } | undefined;
+      if (q) {
+        const r = await runTool("confirm_video", JSON.stringify({ quote_id: q.id }), makeCtx(cid));
+        if (r.ok && up.readyState === WebSocket.OPEN) {
+          up.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "[система: клиент подтвердил, плитки для фото уже на экране — confirm_video вызывать не нужно. Коротко попроси фото, назвав героев.]" }] } }));
+          if (!viaVoice) up.send(JSON.stringify({ type: "response.create" }));
+        }
+        return true;
+      }
+    }
+    const step = mandatoryStep(cid, text);
+    if (step) { force(step, viaVoice); return true; }
+    return false;
+  };
   // Her answer to a spoken turn is held until we see real words in the transcript: noise and echo get no answer.
   let heard: "none" | "pending" | "ok" | "noise" = "none";
   let held: (Buffer | { delta: string })[] = [];
@@ -114,21 +170,25 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
       tools: toolDefs(),
     };
     up.send(JSON.stringify({ type: "session.update", session }));
+  });
+  // «Ready» only after Yandex applied our instructions and tools: a turn sent earlier would miss them.
+  const goLive = () => {
+    if (ready) return;
     ready = true;
     for (const b of queue.splice(0)) up.send(JSON.stringify({ type: "input_audio_buffer.append", audio: b.toString("base64") }));
     send({ type: "ready", rate: RATE });
     emit({ conversationId: cid, kind: "step", text: "Голосовой агент Яндекса на связи", data: { tool: "realtime" }, status: "done" });
-  });
+  };
 
   up.on("message", async (raw) => {
     let e: { type: string; session?: { instructions?: string; tools?: unknown[] }; delta?: string; transcript?: string; item?: { type?: string; name?: string; call_id?: string; arguments?: string }; error?: { message?: string } };
     try { e = JSON.parse(String(raw)); } catch { return; }
     switch (e.type) {
       case "session.updated":
-        console.log(`[realtime] session: instructions ${e.session?.instructions?.length ?? 0} chars, tools ${e.session?.tools?.length ?? 0}`);
+        if ((e.session?.tools?.length ?? 0) > 0) goLive();
         break;
       case "response.output_audio.delta":
-        if (!e.delta || heard === "noise") break;
+        if (!e.delta || heard === "noise" || dropCurrent) break;
         if (heard === "pending") held.push(Buffer.from(e.delta, "base64"));
         else if (client.readyState === WebSocket.OPEN) client.send(Buffer.from(e.delta, "base64"));
         break;
@@ -157,33 +217,37 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
           send({ type: "ignored" });
           break;
         }
-        release();
         if (e.transcript) {
           save(cid, "user", e.transcript);
           send({ type: "user_text", text: e.transcript });
-          // «Подтверждаете?» → «да»: code confirms at once, the photo tiles appear without waiting for the model.
-          if (askedConfirm && YES.test(e.transcript.trim())) {
-            askedConfirm = false;
-            const q = db.prepare("SELECT id FROM quotes WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1").get(cid) as { id: string } | undefined;
-            if (q) {
-              const r = await runTool("confirm_video", JSON.stringify({ quote_id: q.id }), makeCtx(cid));
-              if (r.ok && up.readyState === WebSocket.OPEN) {
-                up.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "[система: клиент подтвердил, плитки для фото уже на экране — confirm_video вызывать не нужно. Коротко попроси фото, назвав героев.]" }] } }));
-              }
-            }
-          }
-        }
+          const step = mandatoryStep(cid, e.transcript);
+          if (step) { held = []; clearTimeout(holdTimer); heard = "none"; force(step, true); break; }
+          release();
+          await onClientTurn(e.transcript, true);
+        } else release();
         break;
       case "response.output_text.delta":
       case "response.output_audio_transcript.delta":
-        if (!e.delta || heard === "noise") break;
+        if (!e.delta || heard === "noise" || dropCurrent) break;
         agentText += e.delta;
         if (heard === "pending") held.push({ delta: e.delta }); else send({ type: "agent_delta", delta: e.delta });
         break;
       case "response.done": {
+        if (dropCurrent) { dropCurrent = false; agentText = ""; toolInResponse = false; const g = pendingGo; pendingGo = null; g?.(); break; }
         if (heard === "noise") { heard = "none"; agentText = ""; toolInResponse = false; avatar(cid, "idle"); break; }
         if (heard === "pending") release();
         heard = "none";
+        if (forcing && !toolInResponse) {
+          const f = forcing;
+          // Retry only if the step is still not done (the tool may have run in a parallel response).
+          const stillNeeded = f.name === "draft_video_spec"
+            ? !db.prepare("SELECT 1 FROM quotes WHERE conversation_id = ? AND kind = 'spec' LIMIT 1").get(cid)
+            : f.name === "checkout" ? !db.prepare("SELECT 1 FROM orders WHERE conversation_id = ? AND status IN ('pending','paid','delivered') LIMIT 1").get(cid) : true;
+          if (f.tries < 2 && stillNeeded && up.readyState === WebSocket.OPEN) {
+            up.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: `[система: вызови ${f.name} прямо сейчас.]` }] } }));
+            force(f.name, false);
+          } else forcing = null;
+        } else if (toolInResponse) forcing = null;
         const said = agentText;
         if (said) askedConfirm = ASKED_CONFIRM.test(said);
         if (agentText) { save(cid, "assistant", agentText); send({ type: "agent_done", text: agentText }); agentText = ""; }
@@ -206,7 +270,7 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
       }
       case "response.output_item.done": {
         const it = e.item;
-        if (it?.type !== "function_call" || !it.call_id || heard === "noise") break;
+        if (it?.type !== "function_call" || !it.call_id || heard === "noise" || dropCurrent) break;
         const name = it.name ?? "";
         toolInResponse = true;
         toolsSeen++;
@@ -238,8 +302,10 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
     try {
       const m = JSON.parse(String(data)) as { type: string; text?: string };
       if (m.type === "say" && m.text && up.readyState === WebSocket.OPEN) {
-        up.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: m.text.slice(0, 2000) }] } }));
-        up.send(JSON.stringify({ type: "response.create" }));
+        const text = m.text.slice(0, 2000);
+        up.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } }));
+        if (!text.startsWith("[система")) save(cid, "user", text);
+        void onClientTurn(text, false).then((handled) => { if (!handled && up.readyState === WebSocket.OPEN) up.send(JSON.stringify({ type: "response.create" })); });
       }
     } catch { /* ignore */ }
   });

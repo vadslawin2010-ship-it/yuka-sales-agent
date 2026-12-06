@@ -139,9 +139,16 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
       const st = heroState(conv.id, verdict.ok);
       const hero = st?.hero.id ?? null;
       // All heroes have photos → the e-mail field appears by itself, no waiting for the model to ask.
-      if (verdict.ok && st && st.missing.length === 0) emit({ conversationId: conv.id, kind: "form", text: "Почта для чека", data: { type: "email" } });
-      const text = await respond(makeCtx(conv.id), "(фото)", heroPhotoNote(conv.id, n, verdict));
-      return { photoId: id, ok: verdict.ok, problem: verdict.problem, hero, reply: text };
+      const allDone = Boolean(verdict.ok && st && st.missing.length === 0);
+      if (allDone) emit({ conversationId: conv.id, kind: "form", text: "Почта для чека", data: { type: "email" } });
+      const note = heroPhotoNote(conv.id, n, verdict);
+      // Voice mode: the voice agent answers (the client passes it this note); the text model stays out of it.
+      if (body.data.voice) {
+        db.prepare("INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, 'user', ?, ?)").run(conv.id, JSON.stringify({ role: "user", content: `(фото)\n\n${note}` }), Date.now());
+        return { photoId: id, ok: verdict.ok, problem: verdict.problem, hero, allDone, note, next: st?.missing[0]?.id ?? null };
+      }
+      const text = await respond(makeCtx(conv.id), "(фото)", note);
+      return { photoId: id, ok: verdict.ok, problem: verdict.problem, hero, allDone, reply: text };
     } catch (err) {
       req.log.error(err);
       return { photoId: id, ok: verdict.ok, problem: verdict.problem, reply: "Фото получила, но у меня сбой связи. Напишите ещё раз через минуту?" };
