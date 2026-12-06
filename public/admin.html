@@ -85,7 +85,7 @@
           h("dt", {}, "Чек"), h("dd", {}, o.receipt_fd ? `ФД №${o.receipt_fd}` : "—"),
           h("dt", {}, "Платёж ЮKassa"), h("dd", { class: "mono" }, o.payment_id || "—"),
           h("dt", {}, "Фото героев"), h("dd", {}, String(v.photos))),
-        o.video_url ? h("video", { src: o.video_url, controls: "", playsinline: "", preload: "metadata", style: "width:100%;max-height:360px;border-radius:14px;background:#000" }) : null)
+        o.video_url ? h("video", { src: o.video_url.includes("#") ? o.video_url : `${o.video_url}#t=0.1`, controls: "", playsinline: "", preload: "auto", style: "width:100%;max-height:360px;border-radius:14px;background:#000" }) : null)
         : h("section", { class: "box" }, h("p", { style: "margin:0" }, "Оплаченного заказа нет.")),
       h("section", { class: "box" }, h("h2", {}, "Переписка с ЮKой"), h("div", { class: "log" }, v.history.map((m) => h("div", { class: `b ${m.who}` }, m.text)))),
       v.status === "open" ? h("div", { class: "actions" },

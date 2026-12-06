@@ -170,7 +170,7 @@ export function mountChat(root, opts = {}) {
     } else if (e.text === "Ролик готов" && d.video_url) {
       if (state.progress) { const s = state.progress.steps; s[2].className = "ok"; s[2].querySelector("em").textContent = "готово"; s[3].className = "ok"; state.progress.bar.style.width = "100%"; }
       bubble("yuka", "Готово! Вот ваш ролик.");
-      const v = h("video", { src: d.video_url, controls: true, playsinline: true, preload: "metadata" });
+      const v = h("video", { src: firstFrame(d.video_url), controls: true, playsinline: true, preload: "auto" });
       add(h("div", { class: "video" }, v));
       chips(["Всё отлично", "Переделать", "Вернуть деньги"]);
     } else if (e.text === "Оплата не прошла") bubble("yuka", "Оплата не прошла. Сделать новую ссылку?");
@@ -890,4 +890,9 @@ export function mountMachine(root) {
       }
     },
   };
+}
+
+/** iPhone shows a black box until play unless the URL asks for a moment: «#t=0.1» makes Safari draw the first frame. */
+function firstFrame(url) {
+  return url && !url.includes("#") ? `${url}#t=0.1` : url;
 }
