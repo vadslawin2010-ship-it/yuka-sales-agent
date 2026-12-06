@@ -187,3 +187,17 @@ describe("голос: отвечаем только на настоящие сл
     expect(meaningful("Хочу ролик с котом", false)).toBe(true);
   });
 });
+
+import { savedEmails } from "../src/db/db.js";
+describe("почта для чека запоминается", () => {
+  it("в Telegram — для всего аккаунта, новые сверху", () => {
+    const tg = "555" + Date.now();
+    const a = newConversation("tg", tg), b = newConversation("tg", tg);
+    const q = saveQuote({ conversation_id: a.id, kind: "spec", ref: "x", title: "t", total_rub: 290, lines: "[]" });
+    const ins = db.prepare("INSERT INTO orders (id, conversation_id, quote_id, amount_rub, email, status, created_at) VALUES (?, ?, ?, 290, ?, 'delivered', ?)");
+    ins.run("o1" + tg, a.id, q.id, "old@mail.ru", Date.now() - 1000);
+    ins.run("o2" + tg, a.id, q.id, "new@mail.ru", Date.now());
+    expect(savedEmails(b.id)).toEqual(["new@mail.ru", "old@mail.ru"]);
+    expect(savedEmails(ensureConversation("web").id)).toEqual([]);
+  });
+});

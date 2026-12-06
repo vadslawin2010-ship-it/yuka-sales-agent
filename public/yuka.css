@@ -382,3 +382,12 @@ html[data-theme="dark"] .chat { box-shadow: none; }
 .bsteps li.ok::before { content: "✓ "; color: #3b8d00; }
 .building.dark { background: rgba(255, 255, 255, 0.06); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15); color: #fff; }
 .building.dark .bars i { background: rgba(255, 255, 255, 0.12); }
+
+/* saved e-mails: one tap */
+.mailform .saved { display: flex; flex-direction: column; gap: 8px; }
+.mailform .saved:empty { display: none; }
+.mailform .mail-pick { height: 48px; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mailform .link { align-self: center; }
+.mailform.dark { background: rgba(255, 255, 255, 0.06); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15); color: #fff; }
+.mailform.dark input { background: rgba(255, 255, 255, 0.08); color: #fff; border-color: rgba(255, 255, 255, 0.25); }
+.mailform.dark .link { color: rgba(255, 255, 255, 0.8); }

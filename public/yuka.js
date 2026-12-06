@@ -122,13 +122,30 @@ export function mountChat(root, opts = {}) {
 
   /** E-mail for the receipt: a real field, not a chat question. */
   function emailForm() {
-    const input = h("input", { type: "email", inputmode: "email", autocomplete: "email", placeholder: "you@mail.ru", required: true, id: "yk-email" });
-    const f = h("form", { class: "mailform" },
-      h("label", { for: "yk-email" }, "Почта для чека"),
-      h("div", { class: "row" }, input, h("button", { type: "submit", class: "btn blue" }, "Готово")));
-    f.addEventListener("submit", (ev) => { ev.preventDefault(); const v = input.value.trim(); if (!v) return; f.classList.add("used"); input.disabled = true; send(`Почта для чека: ${v}`); });
-    add(f);
-    setTimeout(() => input.focus(), 50);
+    if (state.mailNode?.isConnected && !state.mailNode.classList.contains("used")) return;
+    const node = mailForm(() => { node.classList.add("used"); if (state.voice) state.voice.mailDone(); });
+    state.mailNode = node;
+    add(node);
+    if (state.voice) state.voice.mail();
+  }
+
+  /** The e-mail form: saved addresses of this person as one-tap buttons, a field for a new one. */
+  function mailForm(onDone, dark) {
+    const id = `yk-email-${Math.random().toString(36).slice(2, 7)}`;
+    const input = h("input", { type: "email", inputmode: "email", autocomplete: "email", placeholder: "you@mail.ru", required: true, id });
+    const saved = h("div", { class: "saved" });
+    const row = h("div", { class: "row" }, input, h("button", { type: "submit", class: "btn blue" }, "Готово"));
+    const f = h("form", { class: `mailform${dark ? " dark" : ""}` }, h("label", { for: id }, "Почта для чека"), saved, row);
+    const pick = (v) => { if (f.classList.contains("used")) return; f.classList.add("used"); input.disabled = true; f.querySelectorAll("button").forEach((b) => (b.disabled = true)); onDone?.(); send(`Почта для чека: ${v}`); };
+    f.addEventListener("submit", (ev) => { ev.preventDefault(); const v = input.value.trim(); if (v) pick(v); });
+    ready.then(() => fetch(`/api/emails?c=${state.cid}`)).then((r) => r.json()).then((j) => {
+      const emails = j.emails || [];
+      if (!emails.length) { setTimeout(() => input.focus(), 50); return; }
+      row.hidden = true;
+      saved.append(...emails.map((e) => h("button", { type: "button", class: "btn blue mail-pick", onclick: () => pick(e) }, `Отправить на ${e}`)),
+        h("button", { type: "button", class: "link", onclick: (ev) => { ev.currentTarget.remove(); row.hidden = false; input.focus(); } }, "Другая почта"));
+    }).catch(() => setTimeout(() => input.focus(), 50));
+    return f;
   }
 
   function payCard(d, reminder) {
@@ -199,7 +216,7 @@ export function mountChat(root, opts = {}) {
     if (e.kind === "agreed") return agreedByVoice(e.data || {});
     if (e.kind === "choices") return chips(e.data?.options || []);
     if (e.kind === "card") return card(e.data || {});
-    if (e.kind === "form" && e.data?.type === "email") { if (state.voice) state.voice.close(); return emailForm(); }
+    if (e.kind === "form" && e.data?.type === "email") return emailForm();
     if (e.kind === "order") onOrder(e);
     if (e.kind === "mcp" && /Чек возврата/.test(e.text)) add(h("div", { class: "receipt", html: ICON.receipt }, h("span", {}, e.text)));
     if (e.kind === "decision" && e.data?.tool === "request_refund") trace("запрос на возврат у владельца · решение придёт сюда и в Telegram");
@@ -738,6 +755,12 @@ export function mountChat(root, opts = {}) {
           h("button", { type: "button", class: "btn blue agree", onclick: (ev) => agree(d, ev.currentTarget) }, `Делаем за ${rub(d.total_rub)}`)),
         state.agreed ? slotsView(d.heroes || []) : null));
     };
+    v.mail = () => {
+      v.root.classList.add("has-card");
+      cardBox.replaceChildren(mailForm(() => { if (state.mailNode) state.mailNode.classList.add("used"); }, true));
+      setPhase(v.phase);
+    };
+    v.mailDone = () => { if (cardBox.querySelector(".mailform")) cardBox.replaceChildren(); };
     v.slots = () => {
       v.root.classList.add("has-card");
       cardBox.replaceChildren(h("div", { class: "vcard-in" }, h("b", {}, "Фото героев"), slotsView(state.heroes || ["Вы"])));

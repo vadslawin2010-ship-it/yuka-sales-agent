@@ -198,6 +198,18 @@ export function history(conversationId: string, limit = 40): { who: "me" | "yuka
   return out.slice(-limit);
 }
 
+/**
+ * E-mails the person already used for receipts, newest first. In Telegram they belong to the account
+ * (all its conversations), on the site — to this conversation only.
+ */
+export function savedEmails(conversationId: string): string[] {
+  const conv = getConversation(conversationId);
+  const rows = conv?.tg_chat_id
+    ? (db.prepare("SELECT o.email e, MAX(o.created_at) t FROM orders o JOIN conversations c ON c.id = o.conversation_id WHERE c.tg_chat_id = ? GROUP BY o.email ORDER BY t DESC LIMIT 3").all(conv.tg_chat_id) as { e: string }[])
+    : (db.prepare("SELECT email e, MAX(created_at) t FROM orders WHERE conversation_id = ? GROUP BY email ORDER BY t DESC LIMIT 3").all(conversationId) as { e: string }[]);
+  return rows.map((r) => r.e).filter(Boolean);
+}
+
 export function setConversation(id: string, patch: Partial<Pick<Conversation, "email" | "stage" | "mode">>) {
   for (const [k, v] of Object.entries(patch)) {
     if (!["email", "stage", "mode"].includes(k)) continue;
