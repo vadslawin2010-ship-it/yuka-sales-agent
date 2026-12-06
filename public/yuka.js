@@ -694,3 +694,59 @@ function speakSystem(text, onend, rate) {
   ss.speak(u);
   return true;
 }
+
+async function b64(blob) {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let s = "";
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+async function downscale(file, max) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((res) => c.toBlob((b) => res(b), "image/jpeg", 0.88));
+}
+
+/** Machine panel for the demo page: renders the same feed as a mono log. */
+export function mountMachine(root) {
+  const feed = root.querySelector(".feed");
+  const running = new Map();
+  const counters = { mcp: 0 };
+  const tools = new Set();
+  const item = (cls, mk, text, ms, tool) => {
+    feed.querySelector(".idle")?.remove();
+    const li = h("li", { class: cls }, h("span", { class: "mk" }, mk), h("span", { class: "tx" }, text, tool ? h("span", {}, " · ", h("span", { class: "tool" }, tool)) : null), ms ? h("span", { class: "ms" }, secs(ms)) : null);
+    feed.append(li); feed.scrollTop = feed.scrollHeight;
+    return li;
+  };
+  return {
+    counters, tools,
+    busy: (on) => root.classList.toggle("busy", on),
+    event(e) {
+      const d = e.data || {};
+      if (e.kind === "step") {
+        const key = `${d.tool}:${e.text}`;
+        if (e.status === "running") { running.set(d.tool, item("running", "●", e.text, null, d.tool)); return; }
+        running.get(d.tool)?.remove(); running.delete(d.tool);
+        item(e.status === "fail" ? "fail" : "", e.status === "fail" ? "✕" : "✓", e.text, e.ms, d.tool && d.tool !== "transcribe" ? d.tool : null);
+        return key;
+      }
+      if (e.kind === "mcp") {
+        counters.mcp++; if (d.tool) tools.add(d.tool);
+        running.get(d.tool)?.remove(); running.delete(d.tool);
+        item(e.status === "fail" ? "fail" : "money", e.status === "fail" ? "✕" : "✓", e.text, e.ms, d.tool);
+        return;
+      }
+      if (e.kind === "decision") return void item("", "→", e.text, null, d.tool);
+      if (e.kind === "security") return void item("security", "!", e.text);
+      if (e.kind === "order") {
+        if (d.tool) { counters.mcp++; tools.add(d.tool); }
+        item(e.status === "fail" ? "fail" : "money", e.status === "fail" ? "✕" : "✓", e.text, null, d.tool);
+      }
+    },
+  };
+}
