@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ЮKа — попробуйте сами</title>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/yuka-avatar.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #EDF0F3; color: #0A2540; font-family: Onest, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 64px; max-width: 1280px; margin: 0 auto; padding: 48px 56px; }
+  .left { display: flex; flex-direction: column; gap: 28px; }
+  .who { display: flex; align-items: center; gap: 16px; }
+  .who b { font-size: 22px; }
+  .who span { font-size: 16px; color: rgba(10, 37, 64, 0.7); }
+  h1 { margin: 0; font-size: 56px; line-height: 62px; font-weight: 700; letter-spacing: -0.02em; }
+  ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px; counter-reset: s; }
+  li { display: flex; align-items: center; gap: 16px; font-size: 24px; line-height: 32px; counter-increment: s; }
+  li::before { content: counter(s); flex: none; width: 44px; height: 44px; border-radius: 50%; background: #0070F0; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+  .card { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; padding: 16px 20px; border-radius: 20px; background: #fff; font-size: 18px; }
+  .card code { font: 500 20px/1 "JetBrains Mono", monospace; letter-spacing: 0.04em; }
+  .card span { color: rgba(10, 37, 64, 0.7); font-size: 16px; }
+  .qr { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 28px; border-radius: 28px; background: #fff; box-shadow: 0 0 0 2px #0070F0; }
+  .qr img { width: 380px; height: 380px; display: block; }
+  .qr a { font: 500 20px/1 "JetBrains Mono", monospace; color: #0070F0; text-decoration: none; }
+  .note { font-size: 15px; color: rgba(10, 37, 64, 0.6); }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; gap: 32px; padding: 24px; } h1 { font-size: 36px; line-height: 42px; } li { font-size: 18px; } .qr img { width: 280px; height: 280px; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="left">
+    <div class="who"><span id="av"></span><div><b>ЮKа</b><br><span>ИИ-помощница Рилки на MCP ЮKassa</span></div></div>
+    <h1>Снимите свой ролик — прямо сейчас</h1>
+    <ol>
+      <li>Наведите камеру на QR — откроется бот Рилки, нажмите «Старт»</li>
+      <li>Нажмите «Открыть Рилку» → на главном экране «Попробуйте ЮKу»</li>
+      <li>Расскажите идею голосом — ЮKа напишет сценарий и назовёт цену</li>
+    </ol>
+    <div class="card"><b>Оплата тестовая:</b> <code>5555 5555 5555 4477</code> <span>любой срок в будущем, любой CVC</span></div>
+  </section>
+  <section class="qr">
+    <img src="/jury-qr.svg" alt="QR-код: бот Рилки для жюри">
+    <a href="https://t.me/rilkaai_bot?start=jury">t.me/rilkaai_bot?start=jury</a>
+    <span class="note">магазин хакатона ЮKassa · деньги не списываются</span>
+  </section>
+</main>
+<script type="module">
+  import { yukaSVG } from "/yuka-avatar.js";
+  document.getElementById("av").innerHTML = yukaSVG("happy", 56);
+</script>
+</body>
+</html>

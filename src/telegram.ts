@@ -40,6 +40,12 @@ export const TEXT = {
     "Расскажите, какой ролик хотите, — можно голосом. Цену ЮKа покажет до оплаты, оплата через ЮKassa.\n\n" +
     "Вернуться к трендам Рилки: /start",
   yukaFallback: "ЮKа отвечает в приложении — там карточка ролика, фото и оплата в одном окне.",
+  jury:
+    "Здравствуйте! Это демо <b>ЮKи</b> — ИИ-помощницы Рилки на MCP ЮKassa.\n\n" +
+    "1. Нажмите «Открыть Рилку».\n" +
+    "2. На главном экране — «Попробуйте ЮKу».\n" +
+    "3. Расскажите идею ролика голосом или текстом.\n\n" +
+    "Оплата тестовая (магазин хакатона): карта <code>5555 5555 5555 4477</code>, любой срок в будущем, любой CVC.",
   stopped: "Хорошо, новости о трендах больше не пришлю. Сообщения о ваших заказах будут приходить как раньше.\n\nВернуть новости: /news",
   resumed: "Готово: буду присылать новые тренды. Отписаться: /stop",
 };
@@ -87,6 +93,11 @@ export async function startTelegram(manager?: Manager) {
   bot.command("start", async (ctx) => {
     ensureConversation("tg", undefined, String(ctx.chat.id));
     await setMode(ctx.chat.id, false);
+    // Jury of the hackathon: t.me/<bot>?start=jury — one message, one button, straight to the Rilka main screen.
+    if (ctx.match === "jury") {
+      await ctx.reply(TEXT.jury, { ...html, reply_markup: rilkaUrl ? new InlineKeyboard().webApp("🎬 Открыть Рилку", rilkaUrl) : undefined });
+      return;
+    }
     const kb = rilkaBtn();
     if (kb && yukaUrl) kb.row().webApp("✨ Попробовать ЮKу", yukaUrl);
     await ctx.reply(TEXT.welcome, { reply_markup: kb });
