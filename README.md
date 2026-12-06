@@ -78,7 +78,7 @@ cp .env.example .env
 ./scripts/set-keys.sh yandex   # по желанию: ключ Yandex AI Studio для живого голоса
 npm run mcp:tools              # проверка MCP ЮKassa
 npm start                      # http://localhost:8787
-npm test                       # 22 теста: цена, чек, деньги, сессии, голос
+npm test                       # 24 теста: цена, чек, деньги, сессии, голос, герои
 ```
 
 Для Telegram нужен https-адрес: `PUBLIC_BASE_URL=https://…` или `ngrok http 8787`.
