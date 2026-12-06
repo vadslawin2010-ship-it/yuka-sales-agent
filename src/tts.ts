@@ -9,7 +9,7 @@ const URL_V1 = "https://tts.api.cloud.yandex.net/speech/v1/tts:synthesize";
 const cache = new Map<string, Buffer>();
 const MAX_CACHE = 300;
 
-export const ttsConfigured = () => Boolean(config.YANDEX_TTS_API_KEY);
+export const ttsConfigured = () => Boolean(config.YANDEX_API_KEY);
 
 /** Text for the ear: no markup, rubles said as a word. */
 export function speakable(text: string): string {
@@ -33,7 +33,7 @@ export async function synthesize(text: string): Promise<Buffer> {
   if (config.YANDEX_FOLDER_ID) body.set("folderId", config.YANDEX_FOLDER_ID);
   const res = await fetch(URL_V1, {
     method: "POST",
-    headers: { Authorization: `Api-Key ${config.YANDEX_TTS_API_KEY}`, "Content-Type": "application/x-www-form-urlencoded" },
+    headers: { Authorization: `Api-Key ${config.YANDEX_API_KEY}`, "Content-Type": "application/x-www-form-urlencoded" },
     body,
     signal: AbortSignal.timeout(15_000),
   });

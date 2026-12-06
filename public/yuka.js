@@ -223,6 +223,7 @@ export function mountChat(root, opts = {}) {
   async function send(text) {
     text = String(text).trim();
     if (!text) return;
+    if (state.voice?.rt?.readyState === 1) { if (state.lastChips) state.lastChips.classList.add("used"); bubble("me", text); state.voice.rtSay(text); return; }
     if (state.lastChips) state.lastChips.classList.add("used");
     if (!state.firstAt) { state.firstAt = Date.now(); state.onEvent({ kind: "_first", at: state.firstAt }); }
     bubble("me", text);
@@ -285,7 +286,9 @@ export function mountChat(root, opts = {}) {
     const who = j.hero || target;
     node.querySelector(".cap").textContent = j.ok ? `✓ ${who ? `${who} · ` : ""}подходит` : `${who ? `${who}: ` : ""}${j.problem || "не подходит"}`;
     if (target) { st[target] = { url, state: j.ok ? "ok" : "bad" }; if (state.slotsNode) showSlots(); }
-    if (j.reply) { bubble("yuka", j.reply); state.voice?.say(j.reply); }
+    if (state.voice?.rt?.readyState === 1) {
+      state.voice.rtSay(`[система: клиент прислал фото${who ? ` для героя «${who}»` : ""}: ${j.ok ? "подходит" : `не подходит — ${j.problem || "лицо плохо видно"}`}. Скажи коротко, что дальше.]`);
+    } else if (j.reply) { bubble("yuka", j.reply); state.voice?.say(j.reply); }
     flush();
   }
 
@@ -519,6 +522,7 @@ export function mountChat(root, opts = {}) {
     };
     const used = new Set();
     function thinkAloud(kind) {
+      if (v.rt) return;
       setPhase("thinking");
       if (v.speaking) return;
       const pool = AL[kind].filter((x) => !used.has(x));
@@ -553,7 +557,7 @@ export function mountChat(root, opts = {}) {
     }
 
     function say(text) {
-      if (!v.on) return;
+      if (!v.on || v.rt) return;
       if (v.speaking) { v.pending = text; return; }
       stopRec();
       setPhase("speaking");
@@ -568,10 +572,97 @@ export function mountChat(root, opts = {}) {
     }
 
     mic.addEventListener("click", () => {
+      if (v.rt) {
+        if (v.phase === "speaking") { v.rtStop?.(); setPhase("listening"); return; }
+        setPhase(v.phase === "muted" ? "listening" : "muted");
+        return;
+      }
       if (v.phase === "speaking") { stopSpeech(); listenNow(); }
       else if (v.phase === "listening") { if (v.sr || v.an) { stopRec(); setPhase("muted"); } else v.finish?.(); }
       else if (v.phase === "muted") listenNow();
     });
+
+
+    // ---------- Live voice through the Yandex voice agent (Realtime API): stream in, stream out ----------
+    async function startRealtime() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const ws = new WebSocket(`${proto}://${location.host}/api/realtime?c=${state.cid}`);
+      ws.binaryType = "arraybuffer";
+      v.rt = ws;
+      let live = false, agentText = "", nextT = 0;
+      const playing = new Set();
+      const stopPlayback = () => { for (const s of playing) { try { s.stop(); } catch { /* done */ } } playing.clear(); nextT = 0; };
+      v.rtSay = (text) => ws.readyState === 1 && ws.send(JSON.stringify({ type: "say", text }));
+      v.rtStop = stopPlayback;
+
+      ws.onmessage = (m) => {
+        if (m.data instanceof ArrayBuffer) {
+          // ЮKа's voice: PCM16 mono, scheduled back to back.
+          const pcm = new Int16Array(m.data);
+          if (!pcm.length || !v.ctx) return;
+          const buf = v.ctx.createBuffer(1, pcm.length, v.rate || 44100);
+          const ch = buf.getChannelData(0);
+          for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+          const src = v.ctx.createBufferSource();
+          src.buffer = buf; src.connect(v.ctx.destination);
+          nextT = Math.max(nextT, v.ctx.currentTime + 0.03);
+          src.start(nextT); nextT += buf.duration;
+          playing.add(src); src.onended = () => { playing.delete(src); if (!playing.size && v.phase === "speaking") setPhase("listening"); };
+          if (v.phase !== "speaking") setPhase("speaking");
+          return;
+        }
+        let e; try { e = JSON.parse(m.data); } catch { return; }
+        if (e.type === "ready") {
+          live = true; v.rate = e.rate || 44100;
+          setPhase("listening");
+          startMic();
+          if (ui.msgs.querySelectorAll(".b.me").length === 0) v.rtSay("[система: клиент открыл голосовой режим. Поздоровайся одной короткой живой фразой и спроси, какой ролик он хочет.]");
+        } else if (e.type === "speech_started") { stopPlayback(); setPhase("listening"); caption.textContent = ""; }
+        else if (e.type === "speech_stopped") { setPhase("thinking"); phase.textContent = "Думаю…"; }
+        else if (e.type === "user_text") { caption.textContent = `«${e.text}»`; bubble("me", e.text); if (!state.firstAt) { state.firstAt = Date.now(); state.onEvent({ kind: "_first", at: state.firstAt }); } }
+        else if (e.type === "agent_delta") { agentText += e.delta; caption.textContent = agentText; }
+        else if (e.type === "agent_done") { bubble("yuka", e.text); agentText = ""; flush(); }
+        else if (e.type === "tool") { setPhase("thinking"); phase.textContent = e.name === "draft_video_spec" ? "Режиссёр пишет сценарий…" : e.name === "edit_screenplay" ? "Переписываю сцену…" : "Работаю…"; }
+        else if (e.type === "error") { caption.textContent = e.message || "Голосовой агент недоступен"; }
+      };
+      ws.onclose = () => {
+        stopMic(); stopPlayback();
+        if (v.rt === ws) v.rt = null;
+        // Not connected at all → the classic voice loop (record → recognize → answer).
+        if (v.on && !live) listenNow();
+      };
+    }
+
+    // Microphone → PCM16 at 44.1 kHz → server. While ЮKа speaks only loud speech passes (barge-in), so she does not hear herself.
+    function startMic() {
+      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then((stream) => {
+        if (!v.on || !v.rt) { stream.getTracks().forEach((t) => t.stop()); return; }
+        v.stream = stream;
+        if (v.ctx.state === "suspended") v.ctx.resume().catch(() => {});
+        const src = v.ctx.createMediaStreamSource(stream);
+        const proc = v.ctx.createScriptProcessor(4096, 1, 1);
+        const ratio = v.ctx.sampleRate / (v.rate || 44100);
+        proc.onaudioprocess = (ev) => {
+          const ws = v.rt;
+          if (!ws || ws.readyState !== 1 || v.phase === "muted") return;
+          const inp = ev.inputBuffer.getChannelData(0);
+          let sum = 0; for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
+          const rms = Math.sqrt(sum / inp.length);
+          orb.style.setProperty("--lvl", Math.min(1, rms * 8).toFixed(2));
+          const gate = v.phase === "speaking" && rms < 0.08;
+          const n = Math.floor(inp.length / ratio);
+          const out16 = new Int16Array(n);
+          if (!gate) for (let i = 0; i < n; i++) { const x = inp[Math.min(inp.length - 1, Math.round(i * ratio))]; out16[i] = Math.max(-1, Math.min(1, x)) * 0x7fff; }
+          ws.send(out16.buffer);
+        };
+        src.connect(proc); proc.connect(v.ctx.destination);
+        v.proc = proc; v.srcNode = src;
+      }).catch(() => { caption.textContent = "Нет доступа к микрофону. Можно написать текстом."; setPhase("muted"); });
+    }
+    function stopMic() {
+      try { v.proc?.disconnect(); v.srcNode?.disconnect(); } catch { /* gone */ }
+      v.proc = null; v.srcNode = null;
+    }
 
     v.say = say;
     v.think = () => thinkAloud("go");
@@ -608,6 +699,8 @@ export function mountChat(root, opts = {}) {
 
     function closeVoice() {
       v.on = false;
+      try { v.rt?.close(); } catch { /* closed */ }
+      stopMic();
       stopRec();
       stopSpeech();
       clearInterval(v.timer); clearInterval(v.speakingTimer);
@@ -623,7 +716,11 @@ export function mountChat(root, opts = {}) {
     setPhase("idle");
     if (state.card) v.card(state.card);
     // First words: ЮKа greets in a fresh session, otherwise just listens.
-    ready.then(() => { if (!v.on) return; if (ui.msgs.querySelectorAll(".b.me").length === 0) say("Расскажите, какой ролик хотите. Я слушаю."); else listenNow(); });
+    ready.then(async () => {
+      if (!v.on) return;
+      if (await realtimeAvailable()) return startRealtime();
+      if (ui.msgs.querySelectorAll(".b.me").length === 0) say("Расскажите, какой ролик хотите. Я слушаю."); else listenNow();
+    });
     return v;
   }
 
@@ -631,8 +728,9 @@ export function mountChat(root, opts = {}) {
 }
 
 // ---------- ЮKа's voice: Yandex SpeechKit through our server, the phone's voice as a fallback ----------
-const out = { cid: null, server: false, ctx: null, src: null };
-fetch("/api/health").then((r) => r.json()).then((j) => { out.server = Boolean(j.tts); }).catch(() => {});
+const out = { cid: null, server: false, realtime: false, ctx: null, src: null };
+const health = fetch("/api/health").then((r) => r.json()).then((j) => { out.server = Boolean(j.tts); out.realtime = Boolean(j.realtime); }).catch(() => {});
+async function realtimeAvailable() { await health; return out.realtime && new URLSearchParams(location.search).get("voice") !== "classic"; }
 
 let ruVoice = null;
 function pickVoice() {

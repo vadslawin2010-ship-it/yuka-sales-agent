@@ -12,8 +12,12 @@ const Env = z.object({
   LLM_STT_MODEL: z.string().default("google/gemini-3.1-flash-lite"),
   TELEGRAM_BOT_TOKEN: z.string().default(""),
   // Yandex SpeechKit (ЮKа's voice). Empty key → the phone's built-in voice.
-  YANDEX_TTS_API_KEY: z.string().default(""),
+  YANDEX_API_KEY: z.string().default(""),
+  YANDEX_TTS_API_KEY: z.string().default(""), // old name, still read
   YANDEX_FOLDER_ID: z.string().default(""),
+  // Yandex AI Studio voice agent (Realtime API): speech in, speech out, tools.
+  YANDEX_REALTIME_MODEL: z.string().default("speech-realtime-max-tts-live/latest"),
+  YANDEX_REALTIME_AGENT_ID: z.string().default(""),
   YANDEX_TTS_VOICE: z.string().default("alena"),
   YANDEX_TTS_EMOTION: z.string().default("good"),
   YANDEX_TTS_SPEED: z.string().default("1.05"),
@@ -27,7 +31,8 @@ const Env = z.object({
   REMINDER_MINUTES: z.coerce.number().positive().default(15),
 });
 
-export const config = Env.parse(process.env);
+const parsed = Env.parse(process.env);
+export const config = { ...parsed, YANDEX_API_KEY: parsed.YANDEX_API_KEY || parsed.YANDEX_TTS_API_KEY };
 export type Config = typeof config;
 
 /** Throws a readable error when a required secret is missing. */

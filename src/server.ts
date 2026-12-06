@@ -15,6 +15,7 @@ import { config } from "./config.js";
 import { verifyInitData } from "./tgauth.js";
 import { registerRilka } from "./rilka.js";
 import { synthesize, ttsConfigured } from "./tts.js";
+import { attachRealtime, realtimeConfigured } from "./realtime.js";
 import { checkAdminToken, requestView, type Manager } from "./manager.js";
 
 const PUBLIC_DIR = join(fileURLToPath(new URL(".", import.meta.url)), "..", "public");
@@ -34,7 +35,7 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
   await app.register(fastifyStatic, { root: PUBLIC_DIR });
   await registerRilka(app);
 
-  app.get("/api/health", async () => ({ ok: true, llm: llmConfigured(), tts: ttsConfigured() }));
+  app.get("/api/health", async () => ({ ok: true, llm: llmConfigured(), tts: ttsConfigured(), realtime: realtimeConfigured() }));
 
   /** ЮKа's voice: text → mp3 through Yandex SpeechKit. Only for live conversations, rate-limited. */
   const ttsHits = new Map<string, number[]>();
@@ -212,6 +213,7 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
     };
   });
 
+  attachRealtime(app.server, makeCtx);
   await app.listen({ port, host: "0.0.0.0" });
   return app;
 }

@@ -1,0 +1,169 @@
+import type { IncomingMessage } from "node:http";
+import type { Duplex } from "node:stream";
+import WebSocket, { WebSocketServer } from "ws";
+import { z } from "zod";
+import { config } from "./config.js";
+import { db, getConversation, history, now } from "./db/db.js";
+import { avatar, emit } from "./events.js";
+import { SYSTEM_PROMPT } from "./agent/prompt.js";
+import { runTool, TOOLS, type ToolCtx } from "./agent/tools.js";
+
+/**
+ * Live voice mode through the Yandex AI Studio voice agent (Realtime API, speech in → speech out).
+ * The browser talks to us; we hold the API key and bridge to Yandex. The agent calls ЮKа's tools
+ * (director, price, payment, refund) through our code, so money rules stay in code, as in text chat.
+ *
+ * Browser → us: binary frames = PCM16 mono at RATE; text frames = small JSON commands.
+ * Us → browser: binary frames = PCM16 mono at RATE (ЮKа's voice); text frames = JSON events.
+ */
+export const RATE = 44100;
+const VOICE_TOOLS = ["draft_video_spec", "edit_screenplay", "quote_video", "request_email", "checkout", "check_payment", "request_refund", "call_human"];
+
+export const realtimeConfigured = () => Boolean(config.YANDEX_API_KEY && config.YANDEX_FOLDER_ID);
+
+function upstreamUrl() {
+  const model = `gpt://${config.YANDEX_FOLDER_ID}/${config.YANDEX_REALTIME_MODEL}`;
+  return `wss://ai.api.cloud.yandex.net/v1/realtime/openai?model=${encodeURIComponent(model)}`;
+}
+
+/** What the voice agent must know: ЮKа's rules, voice manners, and where this video stands now. */
+function instructions(cid: string): string {
+  const spec = db.prepare("SELECT id, spec FROM specs WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(cid) as { id: string; spec: string } | undefined;
+  const quote = db.prepare("SELECT id, title, total_rub FROM quotes WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1").get(cid) as { id: string; title: string; total_rub: number } | undefined;
+  const past = history(cid, 16).map((m) => `${m.who === "me" ? "Клиент" : "ЮKа"}: ${m.text}`).join("\n");
+  const state = [
+    spec ? `Текущий паспорт: spec_id ${spec.id}.` : "",
+    quote ? `Текущая цена: «${quote.title}», ${quote.total_rub} ₽, quote_id ${quote.id}.` : "",
+  ].filter(Boolean).join(" ");
+  return `${SYSTEM_PROMPT}
+
+СЕЙЧАС ГОЛОСОВОЙ РАЗГОВОР. Ты говоришь вслух, как живой режиссёр с клиентом:
+- коротко, 1–2 фразы, живо и тепло; можно «так, смотрите…», «а что если…», «мм, нравится»;
+- пока работает инструмент, не молчи — до вызова скажи короткую фразу вроде «Так, дайте подумать…»;
+- голосом обсуждаете только идею и сценарий; фото, почта, длительность, качество и оплата — на экране, кнопками, голосом — одна подсказка;
+- цены называй только из ответа инструментов.
+${state ? `\n${state}` : ""}${past ? `\n\nНедавний разговор (текстом):\n${past}` : ""}`;
+}
+
+function toolDefs() {
+  return VOICE_TOOLS.filter((n) => TOOLS[n]).map((name) => {
+    const t = TOOLS[name]!;
+    const schema = z.toJSONSchema(t.params, { target: "draft-7" }) as Record<string, unknown>;
+    delete schema.$schema;
+    return { type: "function", name, description: t.description.slice(0, 1000), parameters: schema };
+  });
+}
+
+function save(cid: string, role: "user" | "assistant", text: string) {
+  if (!text.trim()) return;
+  db.prepare("INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)").run(cid, role, JSON.stringify({ role, content: text.trim() }), now());
+}
+
+/** One live session: browser socket ↔ Yandex socket. */
+function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx) {
+  const send = (o: unknown) => client.readyState === WebSocket.OPEN && client.send(JSON.stringify(o));
+  const up = new WebSocket(upstreamUrl(), { headers: { Authorization: `Api-Key ${config.YANDEX_API_KEY}` } });
+  let ready = false;
+  const queue: Buffer[] = [];
+  let agentText = "";
+
+  up.on("open", () => {
+    const session: Record<string, unknown> = {
+      type: "realtime",
+      instructions: instructions(cid),
+      output_modalities: ["audio"],
+      audio: {
+        input: { format: { type: "audio/pcm", rate: RATE }, turn_detection: { type: "server_vad", threshold: 0.5, silence_duration_ms: 700 } },
+        output: { format: { type: "audio/pcm", rate: RATE } },
+      },
+      tools: toolDefs(),
+    };
+    if (config.YANDEX_REALTIME_AGENT_ID) session.prompt = { id: config.YANDEX_REALTIME_AGENT_ID };
+    up.send(JSON.stringify({ type: "session.update", session }));
+    ready = true;
+    for (const b of queue.splice(0)) up.send(JSON.stringify({ type: "input_audio_buffer.append", audio: b.toString("base64") }));
+    send({ type: "ready", rate: RATE });
+    emit({ conversationId: cid, kind: "step", text: "Голосовой агент Яндекса на связи", data: { tool: "realtime" }, status: "done" });
+  });
+
+  up.on("message", async (raw) => {
+    let e: { type: string; delta?: string; transcript?: string; item?: { type?: string; name?: string; call_id?: string; arguments?: string }; error?: { message?: string } };
+    try { e = JSON.parse(String(raw)); } catch { return; }
+    switch (e.type) {
+      case "response.output_audio.delta":
+        if (e.delta && client.readyState === WebSocket.OPEN) client.send(Buffer.from(e.delta, "base64"));
+        break;
+      case "input_audio_buffer.speech_started":
+        send({ type: "speech_started" });
+        avatar(cid, "listening");
+        break;
+      case "input_audio_buffer.speech_stopped":
+        send({ type: "speech_stopped" });
+        avatar(cid, "thinking");
+        break;
+      case "conversation.item.input_audio_transcription.completed":
+        if (e.transcript) { save(cid, "user", e.transcript); send({ type: "user_text", text: e.transcript }); }
+        break;
+      case "response.output_text.delta":
+      case "response.output_audio_transcript.delta":
+        if (e.delta) { agentText += e.delta; send({ type: "agent_delta", delta: e.delta }); }
+        break;
+      case "response.done":
+        if (agentText) { save(cid, "assistant", agentText); send({ type: "agent_done", text: agentText }); agentText = ""; }
+        avatar(cid, "idle");
+        break;
+      case "response.output_item.done": {
+        const it = e.item;
+        if (it?.type !== "function_call" || !it.call_id) break;
+        const name = it.name ?? "";
+        send({ type: "tool", name });
+        const result = VOICE_TOOLS.includes(name) ? await runTool(name, it.arguments ?? "{}", makeCtx(cid)) : { ok: false, hint: `Инструмента ${name} нет` };
+        up.send(JSON.stringify({ type: "conversation.item.create", item: { type: "function_call_output", call_id: it.call_id, output: JSON.stringify(result) } }));
+        up.send(JSON.stringify({ type: "response.create" }));
+        break;
+      }
+      case "error":
+        console.error("[realtime] error:", JSON.stringify(e.error ?? e).slice(0, 300));
+        send({ type: "error", message: e.error?.message ?? "ошибка голосового агента" });
+        break;
+    }
+  });
+
+  up.on("unexpected-response", (_req, res) => { console.error("[realtime] upstream HTTP", res.statusCode); send({ type: "error", message: `Голосовой агент недоступен (${res.statusCode})` }); client.close(); });
+  up.on("error", (err) => { console.error("[realtime] upstream", String(err).slice(0, 200)); send({ type: "error", message: "Голосовой агент недоступен" }); client.close(); });
+  up.on("close", () => client.close());
+
+  client.on("message", (data, isBinary) => {
+    if (isBinary) {
+      const buf = data as Buffer;
+      if (!ready) { if (queue.length < 50) queue.push(buf); return; }
+      up.readyState === WebSocket.OPEN && up.send(JSON.stringify({ type: "input_audio_buffer.append", audio: buf.toString("base64") }));
+      return;
+    }
+    // Text commands from the screen: the client tapped «Делаем», sent a photo, etc. — tell the agent.
+    try {
+      const m = JSON.parse(String(data)) as { type: string; text?: string };
+      if (m.type === "say" && m.text && up.readyState === WebSocket.OPEN) {
+        up.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: m.text.slice(0, 2000) }] } }));
+        up.send(JSON.stringify({ type: "response.create" }));
+      }
+    } catch { /* ignore */ }
+  });
+  client.on("close", () => { try { up.close(); } catch { /* closed */ } });
+}
+
+/** Attaches /api/realtime?c=<conversation> to the HTTP server. */
+export function attachRealtime(server: { on: (ev: "upgrade", cb: (req: IncomingMessage, socket: Duplex, head: Buffer) => void) => void }, makeCtx: (id: string) => ToolCtx) {
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
+  server.on("upgrade", (req, socket, head) => {
+    const url = new URL(req.url ?? "/", "http://x");
+    if (url.pathname !== "/api/realtime") return;
+    const cid = url.searchParams.get("c") ?? "";
+    if (!realtimeConfigured() || !z.string().uuid().safeParse(cid).success || !getConversation(cid)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => bridge(ws, cid, makeCtx));
+  });
+}
