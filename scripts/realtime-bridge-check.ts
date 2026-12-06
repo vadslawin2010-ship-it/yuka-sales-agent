@@ -16,7 +16,7 @@ ws.on("message", (data, isBinary) => {
   if (e.type === "agent_delta") return;
   log(e.type, String(e.text ?? e.name ?? e.message ?? "").slice(0, 160), e.type === "agent_done" ? `(audio ${audio} B)` : "");
   const turns = ["Хочу ролик: мы с другом в костюмах супергероев спасаем ночной город", "Мне нравится, давайте так. Делайте сценарий.", "Пусть в конце мы прыгаем с крыши и летим над проспектом"];
-  if (e.type === "ready" || e.type === "agent_done") { const t = turns[step++]; if (t) setTimeout(() => ws.send(JSON.stringify({ type: "say", text: t })), 300); }
+  if (e.type === "ready" || e.type === "agent_done") { const t = turns[step++]; if (t) setTimeout(() => ws.send(JSON.stringify({ type: "say", text: t })), 300); else setTimeout(() => { log("done, audio bytes:", audio); process.exit(0); }, 1500); }
 });
 ws.on("unexpected-response", (_q, r) => { log("HTTP", r.statusCode); process.exit(1); });
 setTimeout(() => { log("done, audio bytes:", audio); process.exit(0); }, 80_000);
