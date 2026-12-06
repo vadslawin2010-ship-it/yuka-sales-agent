@@ -23,6 +23,15 @@ const PROMISE = /(рассчита|посчита|прикин|напиш[уе] 
 const ASKED_CONFIRM = /подтвержда|делаем\?|согласны|запускаем\?/i;
 const YES = /^(да|ага|угу|конечно|подтвержда|делаем|давай|давайте|согласен|согласна|ок|окей|супер|отлично|запускай)/i;
 
+/** Real words, not noise: at least a short word; «угу/ага/да» count only as an answer to a question. */
+export function meaningful(text: string, answering: boolean): boolean {
+  const letters = text.toLowerCase().replace(/[^\p{L}]+/gu, " ").trim();
+  if (!letters) return false;
+  if (/^(м+|э+|а+|ну|хм+|ой|ах)( (м+|э+|а+))*$/.test(letters)) return false;
+  if (answering && /^(да|ага|угу|нет|ок)$/.test(letters)) return true;
+  return letters.replace(/ /g, "").length >= 3;
+}
+
 export const realtimeConfigured = () => Boolean(config.YANDEX_API_KEY && config.YANDEX_FOLDER_ID);
 
 function upstreamUrl() {
@@ -79,6 +88,18 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
   let responses = 0;
   let toolsSeen = 0;
   let nudged = 0;
+  // Her answer to a spoken turn is held until we see real words in the transcript: noise and echo get no answer.
+  let heard: "none" | "pending" | "ok" | "noise" = "none";
+  let held: (Buffer | { delta: string })[] = [];
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  const release = () => {
+    clearTimeout(holdTimer);
+    if (heard === "pending") heard = "ok";
+    for (const x of held.splice(0)) {
+      if (Buffer.isBuffer(x)) { if (client.readyState === WebSocket.OPEN) client.send(x); }
+      else send({ type: "agent_delta", delta: x.delta });
+    }
+  };
 
   up.on("open", () => {
     const session: Record<string, unknown> = {
@@ -86,7 +107,7 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
       instructions: instructions(cid),
       output_modalities: ["audio"],
       audio: {
-        input: { format: { type: "audio/pcm", rate: RATE }, turn_detection: { type: "server_vad", threshold: 0.6, silence_duration_ms: 1000 } },
+        input: { format: { type: "audio/pcm", rate: RATE }, turn_detection: { type: "server_vad", threshold: 0.65, silence_duration_ms: 1500 } },
         // Voice of the AI Studio agent (София, LiveTTS, разговорная); our instructions and tools win over the agent's own prompt.
         output: { format: { type: "audio/pcm", rate: RATE }, voice: config.YANDEX_REALTIME_VOICE, role: config.YANDEX_REALTIME_ROLE, speed: config.YANDEX_REALTIME_SPEED },
       },
@@ -107,7 +128,9 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
         console.log(`[realtime] session: instructions ${e.session?.instructions?.length ?? 0} chars, tools ${e.session?.tools?.length ?? 0}`);
         break;
       case "response.output_audio.delta":
-        if (e.delta && client.readyState === WebSocket.OPEN) client.send(Buffer.from(e.delta, "base64"));
+        if (!e.delta || heard === "noise") break;
+        if (heard === "pending") held.push(Buffer.from(e.delta, "base64"));
+        else if (client.readyState === WebSocket.OPEN) client.send(Buffer.from(e.delta, "base64"));
         break;
       case "response.created":
         responses++;
@@ -117,10 +140,24 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
         avatar(cid, "listening");
         break;
       case "input_audio_buffer.speech_stopped":
+        heard = "pending";
+        held = [];
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(release, 3500); // no transcript at all: let the answer through
         send({ type: "speech_stopped" });
         avatar(cid, "thinking");
         break;
       case "conversation.item.input_audio_transcription.completed":
+        if (!meaningful(e.transcript ?? "", askedConfirm)) {
+          // Noise, echo, «эм»: cancel whatever she started to say.
+          heard = "noise";
+          held = [];
+          clearTimeout(holdTimer);
+          if (up.readyState === WebSocket.OPEN) up.send(JSON.stringify({ type: "response.cancel" }));
+          send({ type: "ignored" });
+          break;
+        }
+        release();
         if (e.transcript) {
           save(cid, "user", e.transcript);
           send({ type: "user_text", text: e.transcript });
@@ -139,9 +176,14 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
         break;
       case "response.output_text.delta":
       case "response.output_audio_transcript.delta":
-        if (e.delta) { agentText += e.delta; send({ type: "agent_delta", delta: e.delta }); }
+        if (!e.delta || heard === "noise") break;
+        agentText += e.delta;
+        if (heard === "pending") held.push({ delta: e.delta }); else send({ type: "agent_delta", delta: e.delta });
         break;
       case "response.done": {
+        if (heard === "noise") { heard = "none"; agentText = ""; toolInResponse = false; avatar(cid, "idle"); break; }
+        if (heard === "pending") release();
+        heard = "none";
         const said = agentText;
         if (said) askedConfirm = ASKED_CONFIRM.test(said);
         if (agentText) { save(cid, "assistant", agentText); send({ type: "agent_done", text: agentText }); agentText = ""; }
@@ -164,7 +206,7 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
       }
       case "response.output_item.done": {
         const it = e.item;
-        if (it?.type !== "function_call" || !it.call_id) break;
+        if (it?.type !== "function_call" || !it.call_id || heard === "noise") break;
         const name = it.name ?? "";
         toolInResponse = true;
         toolsSeen++;

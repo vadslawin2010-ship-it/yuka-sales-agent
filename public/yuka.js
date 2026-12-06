@@ -663,6 +663,7 @@ export function mountChat(root, opts = {}) {
         else if (e.type === "agent_delta") { agentText += e.delta; caption.textContent = agentText; }
         else if (e.type === "agent_done") { bubble("yuka", e.text); agentText = ""; flush(); }
         else if (e.type === "tool") { setPhase("thinking"); phase.textContent = e.name === "draft_video_spec" ? "Режиссёр пишет сценарий…" : e.name === "edit_screenplay" ? "Переписываю сцену…" : "Работаю…"; }
+        else if (e.type === "ignored") { stopPlayback(); agentText = ""; setPhase("listening"); }
         else if (e.type === "error") { caption.textContent = e.message || "Голосовой агент недоступен"; }
       };
       ws.onclose = () => {
@@ -689,7 +690,9 @@ export function mountChat(root, opts = {}) {
           let sum = 0; for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
           const rms = Math.sqrt(sum / inp.length);
           orb.style.setProperty("--lvl", Math.min(1, rms * 8).toFixed(2));
-          const gate = v.phase === "speaking" && rms < 0.08;
+          if (v.phase === "speaking") v.spokeAt = performance.now();
+          const tail = performance.now() - (v.spokeAt || 0) < 700;
+          const gate = (v.phase === "speaking" || tail) && rms < 0.1;
           const n = Math.floor(inp.length / ratio);
           const out16 = new Int16Array(n);
           if (!gate) for (let i = 0; i < n; i++) { const x = inp[Math.min(inp.length - 1, Math.round(i * ratio))]; out16[i] = Math.max(-1, Math.min(1, x)) * 0x7fff; }

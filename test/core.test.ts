@@ -171,3 +171,19 @@ describe("лента событий", () => {
     expect(mask(JSON.stringify({ quote_id: q }))).toContain(q);
   });
 });
+
+import { meaningful } from "../src/realtime.js";
+describe("голос: отвечаем только на настоящие слова", () => {
+  it("шум, эхо и «эм» не запускают ответ", () => {
+    expect(meaningful("", false)).toBe(false);
+    expect(meaningful("...", false)).toBe(false);
+    expect(meaningful("эм", false)).toBe(false);
+    expect(meaningful("ммм а", false)).toBe(false);
+    expect(meaningful("ой", false)).toBe(false);
+  });
+  it("короткое «да» — только как ответ на вопрос, обычная фраза — всегда", () => {
+    expect(meaningful("да", false)).toBe(false);
+    expect(meaningful("Да.", true)).toBe(true);
+    expect(meaningful("Хочу ролик с котом", false)).toBe(true);
+  });
+});
