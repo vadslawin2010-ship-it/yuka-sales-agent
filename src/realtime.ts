@@ -86,7 +86,7 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
       instructions: instructions(cid),
       output_modalities: ["audio"],
       audio: {
-        input: { format: { type: "audio/pcm", rate: RATE }, turn_detection: { type: "server_vad", threshold: 0.6, silence_duration_ms: 1300 } },
+        input: { format: { type: "audio/pcm", rate: RATE }, turn_detection: { type: "server_vad", threshold: 0.6, silence_duration_ms: 1000 } },
         // Voice of the AI Studio agent (София, LiveTTS, разговорная); our instructions and tools win over the agent's own prompt.
         output: { format: { type: "audio/pcm", rate: RATE }, voice: config.YANDEX_REALTIME_VOICE, role: config.YANDEX_REALTIME_ROLE, speed: config.YANDEX_REALTIME_SPEED },
       },

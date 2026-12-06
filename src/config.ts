@@ -20,7 +20,7 @@ const Env = z.object({
   YANDEX_REALTIME_AGENT_ID: z.string().default(""),
   YANDEX_REALTIME_VOICE: z.string().default("sofia"),
   YANDEX_REALTIME_ROLE: z.string().default("support"), // sofia: casual | support (softer)
-  YANDEX_REALTIME_SPEED: z.coerce.number().min(0.7).max(1.3).default(0.95),
+  YANDEX_REALTIME_SPEED: z.coerce.number().min(0.9).max(1.2).default(1.05),
   YANDEX_TTS_VOICE: z.string().default("alena"),
   YANDEX_TTS_EMOTION: z.string().default("good"),
   YANDEX_TTS_SPEED: z.string().default("1.05"),
