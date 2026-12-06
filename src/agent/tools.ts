@@ -5,6 +5,7 @@ import { avatar, emit } from "../events.js";
 import { getOrder, saveQuote, type OrderRow, type Payments } from "../payments/orders.js";
 import { priceSpec, VideoSpec } from "../pricing/quote.js";
 import type { ShopBackend } from "../shop/backend.js";
+import { reviseScreenplay, writeScreenplay, type DirectorInput, type Screenplay } from "./director.js";
 
 export interface ToolCtx {
   conversationId: string;
@@ -63,20 +64,53 @@ export const TOOLS: Record<string, ToolDef> = {
   },
 
   draft_video_spec: {
-    label: "Собираю паспорт ролика",
+    label: "Режиссёр пишет сценарий",
     description:
-      "Сохранить паспорт ролика. Цены в паспорте нет. title — короткое название по-русски (2–5 слов). people — все герои по порядку (1–3): id — как назвать героя клиенту («Вы», «Мама», «Пёс Бобик», «Супергерой — ваш друг»), kind — person или pet, photo_hint — чьё фото нужно для этого героя. shots = 1, если клиент сам не просил несколько сцен. prompt — подробное описание для видеонейросети на английском (сцена, движение камеры, свет, действия каждого героя); персонажей из фильмов и комиксов описывай образом и костюмом, без названий брендов.",
-    params: VideoSpec,
+      "Сохранить паспорт ролика и отдать его режиссёру: он сам напишет сценарий по секундам, продумает эмоции, камеру и риски для нейросети и составит промпт. Цены в паспорте нет. scene — идея клиента его словами, подробно. people — все герои по порядку (1–3): id — как назвать героя клиенту («Вы», «Мама», «Пёс Бобик», «Супергерой — ваш друг»), kind — person или pet, photo_hint — чьё фото нужно для этого героя. shots = 1, если клиент сам не просил несколько сцен. prompt не нужен — его пишет режиссёр.",
+    params: VideoSpec.omit({ beats: true, foresight: true, revision: true }),
     async run(a, ctx) {
-      const spec = VideoSpec.parse(a);
-      const bad = moderation(`${spec.scene} ${spec.prompt} ${spec.style}`);
+      let spec = VideoSpec.parse(a);
+      const bad = moderation(`${spec.scene} ${spec.prompt ?? ""} ${spec.style}`);
       if (bad) {
         emit({ conversationId: ctx.conversationId, kind: "security", text: "Идея не прошла модерацию", status: "fail" });
         return { ok: false, hint: bad };
       }
-      const id = newId();
-      db.prepare("INSERT INTO specs (id, conversation_id, spec, created_at) VALUES (?, ?, ?, ?)").run(id, ctx.conversationId, JSON.stringify(spec), now());
-      return { ok: true, spec_id: id, people: spec.people.length, duration_s: spec.duration_s, quality: spec.quality, shots: spec.shots };
+      const sp = await direct(directorInput(spec));
+      if (sp) spec = { ...spec, title: sp.title, beats: sp.beats, foresight: sp.foresight, prompt: sp.prompt, revision: 1 };
+      if (!spec.prompt) return { ok: false, hint: "Режиссёр сейчас недоступен. Напиши prompt сам (подробно, на английском) и вызови draft_video_spec ещё раз." };
+      const bad2 = moderation(spec.prompt);
+      if (bad2) return { ok: false, hint: bad2 };
+      const id = saveSpec(ctx.conversationId, spec);
+      return { ok: true, spec_id: id, title: spec.title ?? null, beats: spec.beats ?? null, foresight: spec.foresight ?? [], people: spec.people.length, duration_s: spec.duration_s, quality: spec.quality, shots: spec.shots, next: "вызови quote_video с этим spec_id" };
+    },
+  },
+
+  edit_screenplay: {
+    label: "Режиссёр правит сценарий",
+    description:
+      "Поменять сценарий по просьбе клиента (сюжет, эмоции, костюмы, место, камера). Режиссёр перепишет только нужные сцены и подсветит изменения, карточка обновится сама. Длительность, качество и число героев так не меняются — для них заново draft_video_spec и quote_video.",
+    params: z.object({ spec_id: z.string().uuid(), change: z.string().min(2).max(600) }),
+    async run(a, ctx) {
+      const row = db.prepare("SELECT spec FROM specs WHERE id = ? AND conversation_id = ?").get(a.spec_id, ctx.conversationId) as { spec: string } | undefined;
+      if (!row) return { ok: false, hint: "Паспорт не найден. Возьми spec_id из последнего draft_video_spec." };
+      const bad = moderation(a.change);
+      if (bad) return { ok: false, hint: bad };
+      const spec = VideoSpec.parse(JSON.parse(row.spec));
+      const current: Screenplay | null = spec.beats && spec.prompt ? { title: spec.title ?? specTitle(spec), beats: spec.beats.map((b) => ({ ...b, emotion: b.emotion ?? "" })), foresight: spec.foresight ?? [], prompt: spec.prompt } : null;
+      if (!current) return { ok: false, hint: "У этого паспорта нет сценария режиссёра. Вызови draft_video_spec заново с правкой в scene." };
+      let sp: Screenplay;
+      try {
+        sp = await reviseScreenplay(directorInput(spec), current, a.change);
+      } catch (err) {
+        console.error("[director] revise failed:", String(err).slice(0, 300));
+        return { ok: false, hint: "Режиссёр не ответил. Извинись и предложи повторить правку." };
+      }
+      const bad2 = moderation(`${sp.prompt} ${sp.beats.map((b) => b.action).join(" ")}`);
+      if (bad2) return { ok: false, hint: bad2 };
+      const next = { ...spec, title: sp.title, beats: sp.beats, foresight: sp.foresight, prompt: sp.prompt, revision: (spec.revision ?? 1) + 1 };
+      const id = saveSpec(ctx.conversationId, next);
+      const res = await TOOLS.quote_video!.run({ spec_id: id }, ctx);
+      return { ok: true, spec_id: id, revision: next.revision, changed: sp.beats.filter((b) => b.changed).map((b) => `${b.t} ${b.action}`), foresight: sp.foresight, quote_id: res.quote_id, total_rub: res.total_rub, note: "Обновлённая карточка и сценарий уже на экране клиента." };
     },
   },
 
@@ -94,7 +128,7 @@ export const TOOLS: Record<string, ToolDef> = {
       emit({ conversationId: ctx.conversationId, kind: "decision", text: `Цена по формуле: ${quote.total} ₽`, data: { quote_id: q.id, lines: quote.lines, tool: "quote_video" } });
       emit({
         conversationId: ctx.conversationId, kind: "card", text: "Карточка ролика",
-        data: { type: "spec", quote_id: q.id, title: specTitle(spec), scene: spec.scene, duration_s: spec.duration_s, quality: spec.quality, people: spec.people.length, heroes: spec.people.map((p) => p.id), lines: quote.lines, total_rub: quote.total, cheaper: quote.cheaper ?? null, prompt: spec.prompt },
+        data: { type: "spec", quote_id: q.id, title: specTitle(spec), scene: spec.scene, duration_s: spec.duration_s, quality: spec.quality, people: spec.people.length, heroes: spec.people.map((p) => p.id), lines: quote.lines, total_rub: quote.total, cheaper: quote.cheaper ?? null, prompt: spec.prompt, beats: spec.beats ?? null, foresight: spec.foresight ?? [], revision: spec.revision ?? 1 },
       });
       return { ok: true, quote_id: q.id, total_rub: quote.total, lines: quote.lines, cheaper: quote.cheaper ?? null, note: "Карточка с ценой уже показана клиенту." };
     },
@@ -148,6 +182,27 @@ export const TOOLS: Record<string, ToolDef> = {
     },
   },
 };
+
+function directorInput(spec: VideoSpec): DirectorInput {
+  return { idea: spec.scene, heroes: spec.people, duration_s: spec.duration_s, quality: spec.quality, shots: spec.shots, style: spec.style, audio: spec.audio };
+}
+
+/** The director's screenplay, or null if the director is off or failed (the chat model's prompt is then used). */
+async function direct(input: DirectorInput): Promise<Screenplay | null> {
+  if (process.env.VITEST) return null;
+  try {
+    return await writeScreenplay(input);
+  } catch (err) {
+    console.error("[director] failed:", String(err).slice(0, 300));
+    return null;
+  }
+}
+
+function saveSpec(conversationId: string, spec: VideoSpec): string {
+  const id = newId();
+  db.prepare("INSERT INTO specs (id, conversation_id, spec, created_at) VALUES (?, ?, ?, ?)").run(id, conversationId, JSON.stringify(spec), now());
+  return id;
+}
 
 function specTitle(spec: VideoSpec): string {
   if (spec.title) return spec.title;

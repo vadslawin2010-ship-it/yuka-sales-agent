@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>ЮKа: сценарий поверх голосового режима</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+body{margin:0}
+a{color:#0070F0}
+@keyframes yk-mini-bar{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0A2540; color: #0A2540; font-family: Onest, system-ui, sans-serif; -webkit-font-smoothing: antialiased; display: flex; flex-direction: column;">
+
+  <section aria-label="Голосовой режим продолжается" style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; color: #FFFFFF;">
+    <span style="width: 44px; height: 44px; border-radius: 50%; background: #EFF6FF; display: grid; place-items: center; flex: none;"><dc-import name="Yuka" state="listening" size="34" hint-size="34px,37px"></dc-import></span>
+    <span style="flex: 1; display: flex; flex-direction: column;">
+      <b style="font-size: 15px; font-weight: 600; color: #22D3EE;">Слушаю</b>
+      <span style="font-size: 13px; color: rgba(255,255,255,.7);">скажите, что поменять в сценарии</span>
+    </span>
+    <span aria-hidden="true" style="display: flex; align-items: center; gap: 3px; height: 22px;">
+      <span style="width: 3px; height: 22px; border-radius: 2px; background: #22D3EE; animation: yk-mini-bar .9s ease-in-out infinite;"></span>
+      <span style="width: 3px; height: 22px; border-radius: 2px; background: #22D3EE; animation: yk-mini-bar .9s ease-in-out .2s infinite;"></span>
+      <span style="width: 3px; height: 22px; border-radius: 2px; background: #B6F23A; animation: yk-mini-bar .9s ease-in-out .4s infinite;"></span>
+    </span>
+    <a href="Start.dc.html" aria-label="Завершить разговор" style="width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.12); color: #FFFFFF; display: grid; place-items: center;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+  </section>
+
+  <article style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 18px 18px 0; border-radius: 24px 24px 0 0; background: #FFFFFF; overflow: hidden;">
+    <div style="display: flex; align-items: center; justify-content: space-between;">
+      <span style="font: 500 12px/16px 'JetBrains Mono', monospace; color: rgba(10,37,64,.6);">сценарий · версия 2</span>
+      <a href="VoiceReply.dc.html" style="font-size: 14px; font-weight: 600; text-decoration: none;">Свернуть</a>
+    </div>
+    <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 700;">Супергерои спасают город</h1>
+
+    <ol aria-label="Сцены" style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px;">
+      <li style="display: flex; gap: 12px;">
+        <span style="font: 500 12px/20px 'JetBrains Mono', monospace; color: #0070F0; flex: none; width: 44px;">0:00</span>
+        <span style="font-size: 15px; line-height: 21px;">Крыша ночью. Вы и друг смотрите на город, ветер треплет плащи. <i style="color: rgba(10,37,64,.65);">Решимость.</i></span>
+      </li>
+      <li style="display: flex; gap: 12px; margin: 0 -8px; padding: 8px; border-radius: 12px; background: #F3FBE3;">
+        <span style="font: 500 12px/20px 'JetBrains Mono', monospace; color: #0070F0; flex: none; width: 44px;">0:03</span>
+        <span style="display: flex; flex-direction: column; gap: 4px; font-size: 15px; line-height: 21px;">Друг кивает и надевает маску на глаза. Прыжок, замедление в воздухе. <i style="color: rgba(10,37,64,.65);">Азарт, улыбка.</i>
+          <span style="font: 500 12px/16px 'JetBrains Mono', monospace; color: #3B6B00;">изменено голосом · «пусть друг будет в маске»</span>
+        </span>
+      </li>
+      <li style="display: flex; gap: 12px;">
+        <span style="font: 500 12px/20px 'JetBrains Mono', monospace; color: #0070F0; flex: none; width: 44px;">0:06</span>
+        <span style="font-size: 15px; line-height: 21px;">Полёт над проспектом, огни внизу, вы смеётесь. <i style="color: rgba(10,37,64,.65);">Свобода.</i></span>
+      </li>
+    </ol>
+
+    <section aria-label="ЮKа подумала за вас" style="display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: #EFF6FF;">
+      <b style="font-size: 15px;">ЮKа подумала за вас</b>
+      <span style="font-size: 14px; line-height: 20px;">Маска только на глаза — иначе лицо друга не узнать.</span>
+      <span style="font-size: 14px; line-height: 20px;">Ночью лица подсвечены огнями города, чтобы не ушли в тень.</span>
+      <span style="font-size: 14px; line-height: 20px;">Костюмы без логотипов — нейросети отказывают на чужие бренды.</span>
+      <span style="font-size: 14px; line-height: 20px;">Замедление в прыжке — быстрое движение размывает лица.</span>
+    </section>
+
+    <div style="margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 14px 0 28px; border-top: 1px solid #CCE4FF;">
+      <span style="display: flex; flex-direction: column;">
+        <span style="font-size: 13px; color: rgba(10,37,64,.6);">0:10 · HD · 2 героя</span>
+        <b style="font-size: 20px;">890 ₽</b>
+      </span>
+      <a href="Photo.dc.html" style="flex: 1; height: 52px; border-radius: 999px; background: #0070F0; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; text-decoration: none;">Делаем</a>
+    </div>
+  </article>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

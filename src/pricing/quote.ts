@@ -24,7 +24,14 @@ export const VideoSpec = z
     shots: z.number().int().min(1).max(3),
     style: z.string().max(200).default(""),
     audio: z.string().max(200).default(""),
-    prompt: z.string().min(20).max(3000),
+    /** Written by the director (src/agent/director.ts); the chat model may leave it out. */
+    prompt: z.string().min(20).max(3000).optional(),
+    beats: z
+      .array(z.object({ t: z.string().max(8), action: z.string().max(300), emotion: z.string().max(60).default(""), changed: z.boolean().optional() }))
+      .max(8)
+      .optional(),
+    foresight: z.array(z.string().max(200)).max(6).optional(),
+    revision: z.number().int().min(1).max(50).optional(),
   })
   .strict();
 export type VideoSpec = z.infer<typeof VideoSpec>;

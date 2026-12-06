@@ -122,3 +122,18 @@ describe("герои и фото", () => {
     expect(heroPhotoNote(conv.id, 3, { ok: true, faces: 1, problem: "" })).toContain("Фото всех героев есть");
   });
 });
+
+import { markChanged, parseScreenplay } from "../src/agent/director.js";
+
+describe("режиссёр", () => {
+  const sp = parseScreenplay('ответ: {"title":"Ночная дорога","beats":[{"t":"0:00","action":"Трасса с фонарями","emotion":"радость"},{"t":"0:05","action":"Пёс смотрит на хозяина","emotion":"нежность"}],"foresight":["Шлем убрала, чтобы лицо было видно"],"prompt":"' + "x".repeat(5000) + '"}');
+  it("разбирает JSON из ответа и обрезает слишком длинное", () => {
+    expect(sp.beats).toHaveLength(2);
+    expect(sp.prompt.length).toBe(3000);
+  });
+  it("изменённые сцены отмечает код, а не модель", () => {
+    const next = { ...sp, beats: [sp.beats[0]!, { t: "0:05", action: "Остановка у моря на рассвете", emotion: "покой", changed: false }] };
+    const marked = markChanged(sp, next);
+    expect(marked.beats.map((b) => b.changed)).toEqual([false, true]);
+  });
+});
