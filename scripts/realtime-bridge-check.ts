@@ -1,0 +1,22 @@
+// End-to-end check of our voice bridge: opens a fresh conversation, says an idea as text,
+// and logs what comes back (agent text, tool calls, audio bytes). Server must be running.
+// npx tsx scripts/realtime-bridge-check.ts
+import WebSocket from "ws";
+
+const base = process.env.BASE ?? "http://localhost:8787";
+const s = (await fetch(`${base}/api/session`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fresh: true }) }).then((r) => r.json())) as { conversationId: string };
+const ws = new WebSocket(`${base.replace("http", "ws")}/api/realtime?c=${s.conversationId}`);
+let audio = 0;
+let step = 0;
+const t0 = Date.now();
+const log = (...a: unknown[]) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s`, ...a);
+ws.on("message", (data, isBinary) => {
+  if (isBinary) { audio += (data as Buffer).length; return; }
+  const e = JSON.parse(String(data));
+  if (e.type === "agent_delta") return;
+  log(e.type, String(e.text ?? e.name ?? e.message ?? "").slice(0, 160), e.type === "agent_done" ? `(audio ${audio} B)` : "");
+  const turns = ["Хочу ролик: мы с другом в костюмах супергероев спасаем ночной город", "Мне нравится, давайте так. Делайте сценарий.", "Пусть в конце мы прыгаем с крыши и летим над проспектом"];
+  if (e.type === "ready" || e.type === "agent_done") { const t = turns[step++]; if (t) setTimeout(() => ws.send(JSON.stringify({ type: "say", text: t })), 300); }
+});
+ws.on("unexpected-response", (_q, r) => { log("HTTP", r.statusCode); process.exit(1); });
+setTimeout(() => { log("done, audio bytes:", audio); process.exit(0); }, 80_000);

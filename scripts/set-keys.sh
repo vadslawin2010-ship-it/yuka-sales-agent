@@ -28,9 +28,9 @@ PY
   echo "  ✓ $key записан"
 }
 
-if [ "${1:-}" = "tts" ]; then
-  echo "Вставь API-ключ сервисного аккаунта Yandex Cloud для SpeechKit и нажми Enter (на экране он не виден)."
-  ask YANDEX_TTS_API_KEY "API-ключ SpeechKit"
+if [ "${1:-}" = "tts" ] || [ "${1:-}" = "yandex" ]; then
+  echo "Вставь API-ключ из Yandex AI Studio и нажми Enter (на экране он не виден)."
+  ask YANDEX_API_KEY "API-ключ Yandex AI Studio"
   echo "Проверяю голос…"
   if npx tsx scripts/tts-check.ts >/tmp/yuka-tts-check.log 2>&1; then
     echo "✓ Голос работает: $(tail -1 /tmp/yuka-tts-check.log)"

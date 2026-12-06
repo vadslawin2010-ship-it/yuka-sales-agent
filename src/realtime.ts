@@ -74,11 +74,11 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
       output_modalities: ["audio"],
       audio: {
         input: { format: { type: "audio/pcm", rate: RATE }, turn_detection: { type: "server_vad", threshold: 0.5, silence_duration_ms: 700 } },
-        output: { format: { type: "audio/pcm", rate: RATE } },
+        // Voice of the AI Studio agent (София, LiveTTS, разговорная); our instructions and tools win over the agent's own prompt.
+        output: { format: { type: "audio/pcm", rate: RATE }, voice: config.YANDEX_REALTIME_VOICE, role: config.YANDEX_REALTIME_ROLE },
       },
       tools: toolDefs(),
     };
-    if (config.YANDEX_REALTIME_AGENT_ID) session.prompt = { id: config.YANDEX_REALTIME_AGENT_ID };
     up.send(JSON.stringify({ type: "session.update", session }));
     ready = true;
     for (const b of queue.splice(0)) up.send(JSON.stringify({ type: "input_audio_buffer.append", audio: b.toString("base64") }));
@@ -87,9 +87,12 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
   });
 
   up.on("message", async (raw) => {
-    let e: { type: string; delta?: string; transcript?: string; item?: { type?: string; name?: string; call_id?: string; arguments?: string }; error?: { message?: string } };
+    let e: { type: string; session?: { instructions?: string; tools?: unknown[] }; delta?: string; transcript?: string; item?: { type?: string; name?: string; call_id?: string; arguments?: string }; error?: { message?: string } };
     try { e = JSON.parse(String(raw)); } catch { return; }
     switch (e.type) {
+      case "session.updated":
+        console.log(`[realtime] session: instructions ${e.session?.instructions?.length ?? 0} chars, tools ${e.session?.tools?.length ?? 0}`);
+        break;
       case "response.output_audio.delta":
         if (e.delta && client.readyState === WebSocket.OPEN) client.send(Buffer.from(e.delta, "base64"));
         break;
