@@ -579,7 +579,9 @@ let ruVoice = null;
 function pickVoice() {
   const vs = window.speechSynthesis?.getVoices?.() || [];
   const ru = vs.filter((v) => /^ru/i.test(v.lang));
-  ruVoice = ru.find((v) => /milena|алёна|alena|katya|dariya|irina|female|жен/i.test(v.name)) || ru.find((v) => v.localService) || ru[0] || null;
+  // Best first: enhanced / neural voices (iOS «Milena (Enhanced)», Google, Microsoft Natural), then any female Russian voice.
+  const score = (v) => (/enhanced|premium|улучш|natural|neural|online|google/i.test(v.name) ? 4 : 0) + (/milena|милена|alena|алёна|dariya|svetlana|katya|female|жен/i.test(v.name) ? 2 : 0) + (v.localService ? 0 : 1);
+  ruVoice = ru.sort((a, b) => score(b) - score(a))[0] || null;
 }
 if (window.speechSynthesis) { pickVoice(); window.speechSynthesis.onvoiceschanged = pickVoice; }
 function unlockSpeech() {
@@ -594,6 +596,7 @@ function speak(text, onend, rate = 1.05) {
   u.lang = "ru-RU";
   if (ruVoice) u.voice = ruVoice;
   u.rate = rate;
+  u.pitch = 1.08;
   let ended = false;
   const end = () => { if (!ended) { ended = true; onend(); } };
   u.onend = end; u.onerror = end;
