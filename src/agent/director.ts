@@ -14,7 +14,7 @@ export const cut = (n: number) => z.string().transform((s) => s.trim().slice(0, 
 const Beat = z.object({
   t: cut(8),
   action: cut(300).pipe(z.string().min(3)),
-  emotion: cut(60).default(""),
+  emotion: cut(140).default(""),
   changed: z.boolean().optional(),
 });
 export const Screenplay = z.object({

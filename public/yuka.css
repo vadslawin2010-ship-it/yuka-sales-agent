@@ -391,3 +391,12 @@ html[data-theme="dark"] .chat { box-shadow: none; }
 .mailform.dark { background: rgba(255, 255, 255, 0.06); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15); color: #fff; }
 .mailform.dark input { background: rgba(255, 255, 255, 0.08); color: #fff; border-color: rgba(255, 255, 255, 0.25); }
 .mailform.dark .link { color: rgba(255, 255, 255, 0.8); }
+
+/* screenplay sheet: collapse under the thumb, handle on top, voice bar stays visible */
+.sheet-grab { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--blue-100); margin: -8px 0 -4px; flex: none; }
+.sheet-voicehint { margin: -6px 0 0; font-size: 14px; color: var(--blue); }
+.sheet-foot { gap: 10px; }
+.sheet-close { width: 48px; height: 48px; flex: none; border: 1px solid var(--blue-100); border-radius: 50%; background: var(--surface); color: var(--ink); display: grid; place-items: center; }
+.sheet-close svg { width: 22px; height: 22px; }
+.voice.compact .sheet { top: calc(76px + 56px); }
+.voice.compact header { padding-bottom: 0; }

@@ -412,24 +412,29 @@ export function mountChat(root, opts = {}) {
   function renderScenario(d) {
     const s = state.sheet;
     if (!s) return;
-    s.replaceChildren(
-      h("div", { class: "sheet-head" },
-        h("span", { class: "tc" }, `сценарий · версия ${d.revision || 1}`),
-        h("button", { type: "button", class: "link", onclick: closeScenario }, "Свернуть")),
+    const rev = d.revision || 1;
+    // replaceChildren turns null into the text «null»: only real nodes go in.
+    s.replaceChildren(...[
+      h("div", { class: "sheet-grab", "aria-hidden": "true" }),
+      h("div", { class: "sheet-head" }, h("span", { class: "tc" }, `сценарий · версия ${rev}`)),
+      state.voice ? h("p", { class: "sheet-voicehint" }, "Скажите, что поменять, — ЮKа перепишет нужную сцену и подсветит её") : null,
       h("h2", {}, d.title),
       h("ol", { class: "beats", "aria-label": "Сцены" }, (d.beats || []).map((b) =>
-        h("li", { class: b.changed && (d.revision || 1) > 1 ? "changed" : "" },
+        h("li", { class: b.changed && rev > 1 ? "changed" : "" },
           h("span", { class: "t" }, b.t),
           h("span", { class: "a" }, b.action, b.emotion ? h("i", {}, ` ${b.emotion}.`) : null,
-            b.changed && (d.revision || 1) > 1 ? h("span", { class: "mark" }, "изменено по вашей просьбе") : null)))),
+            b.changed && rev > 1 ? h("span", { class: "mark" }, "изменено по вашей просьбе") : null)))),
       d.foresight?.length ? h("section", { class: "foresight", "aria-label": "ЮKа подумала за вас" }, h("b", {}, "ЮKа подумала за вас"), d.foresight.map((f) => h("span", {}, f))) : null,
       d.heroes?.length ? h("p", { class: "sheet-heroes" }, `Герои: ${d.heroes.map((x, i) => `${i + 1}. ${x}`).join(", ")}`) : null,
+      state.voice ? null : h("p", { class: "sheet-hint" }, "Хотите что-то поменять — напишите или скажите, ЮKа перепишет нужную сцену"),
+      // Under the thumb: collapse, price, go.
       h("div", { class: "sheet-foot" },
+        h("button", { type: "button", class: "sheet-close", "aria-label": "Свернуть сценарий", html: ICON.down, onclick: closeScenario }),
         h("span", { class: "sum" }, h("span", {}, `0:${String(d.duration_s).padStart(2, "0")} · ${d.quality === "hd" ? "HD" : "обычное"} · ${d.people} ${d.people === 1 ? "герой" : "героя"}`), h("b", {}, rub(d.total_rub))),
         h("button", { type: "button", class: "btn blue agree", onclick: (ev) => { closeScenario(); agree(d, ev.currentTarget); } }, "Делаем")),
-      state.voice ? null : h("p", { class: "sheet-hint" }, "Хотите что-то поменять — напишите или скажите, ЮKа перепишет нужную сцену"),
-    );
-    s.scrollTop = 0;
+    ].filter(Boolean));
+    if (rev > 1) s.querySelector(".beats li.changed")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    else s.scrollTop = 0;
   }
 
   // ---------- Voice mode: talk, ЮKа notices the pause, answers aloud and listens again ----------
