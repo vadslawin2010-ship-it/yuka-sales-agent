@@ -3,10 +3,10 @@ import fastifyStatic from "@fastify/static";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { z } from "zod";
-import { db, ensureConversation, getConversation } from "./db/db.js";
+import { db, ensureConversation, getConversation, history, listSessions, newConversation } from "./db/db.js";
 import { bus, mask, type FeedEvent } from "./events.js";
 import { respond, llmConfigured } from "./agent/loop.js";
-import type { ToolCtx } from "./agent/tools.js";
+import { resumeState, type ToolCtx } from "./agent/tools.js";
 import { getOrder } from "./payments/orders.js";
 import { heroPhotoNote, savePhoto, transcribe } from "./media/media.js";
 import { GREETING } from "./agent/prompt.js";
@@ -36,20 +36,35 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
 
   /** Opens (or resumes) a conversation before the first message, so the live feed can attach at once. */
   app.post("/api/session", async (req, reply) => {
-    const b = z.object({ conversationId: z.string().uuid().nullish(), initData: z.string().max(4096).nullish() }).safeParse(req.body ?? {});
+    const b = z
+      .object({ conversationId: z.string().uuid().nullish(), initData: z.string().max(4096).nullish(), fresh: z.boolean().nullish(), resume: z.string().uuid().nullish() })
+      .safeParse(req.body ?? {});
     if (!b.success) return reply.code(400).send({ error: "bad request" });
     // Telegram Mini App: the conversation belongs to the Telegram user proven by the signed initData.
     if (b.data.initData) {
       const user = verifyInitData(b.data.initData, config.TELEGRAM_BOT_TOKEN);
       if (!user) return reply.code(401).send({ error: "bad initData" });
-      const conv = ensureConversation("tg", undefined, String(user.id));
-      return { conversationId: conv.id, greeting: GREETING, llm: llmConfigured(), name: user.first_name ?? null };
+      const tg = String(user.id);
+      // One video = one session: «Новый ролик» starts clean, «Продолжить» opens only the user's own session.
+      const picked = b.data.resume ? getConversation(b.data.resume) : undefined;
+      const conv = picked && picked.tg_chat_id === tg ? picked : b.data.fresh ? newConversation("tg", tg) : ensureConversation("tg", undefined, tg);
+      return { conversationId: conv.id, greeting: GREETING, llm: llmConfigured(), name: user.first_name ?? null, history: history(conv.id), ...resumeState(conv.id) };
     }
-    const conv = ensureConversation("web", b.data.conversationId ?? undefined);
-    return { conversationId: conv.id, greeting: GREETING, llm: llmConfigured() };
+    const conv = b.data.fresh ? newConversation("web") : ensureConversation("web", b.data.conversationId ?? undefined);
+    return { conversationId: conv.id, greeting: GREETING, llm: llmConfigured(), history: history(conv.id), ...resumeState(conv.id) };
   });
 
-  const Media = z.object({ conversationId: z.string().uuid(), data: z.string().min(10).max(11_000_000), mime: z.string().max(60) });
+  /** Start screen of the Mini App: unfinished videos of this Telegram user. */
+  app.post("/api/sessions", async (req, reply) => {
+    const b = z.object({ initData: z.string().max(4096) }).safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "bad request" });
+    const user = verifyInitData(b.data.initData, config.TELEGRAM_BOT_TOKEN);
+    if (!user) return reply.code(401).send({ error: "bad initData" });
+    return { sessions: listSessions(String(user.id)), name: user.first_name ?? null };
+  });
+
+  const Media = z.object({ conversationId: z.string().uuid(), data: z.string().min(10).max(11_000_000), mime: z.string().max(60), voice: z.boolean().optional() });
+  const VOICE_NOTE = "[система: голосовой режим — ответ прозвучит голосом.]";
 
   app.post("/api/photo", async (req, reply) => {
     const body = Media.safeParse(req.body);
@@ -81,7 +96,7 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
     emit({ conversationId: conv.id, kind: "step", text: "Расшифровала голосовое", data: { tool: "transcribe" }, ms: Date.now() - started, status: text ? "done" : "fail" });
     if (!text) return { transcript: "", reply: "Не расслышала. Запишите ещё раз или напишите текстом?" };
     try {
-      return { transcript: text, reply: await respond(makeCtx(conv.id), text) };
+      return { transcript: text, reply: await respond(makeCtx(conv.id), text, body.data.voice ? VOICE_NOTE : undefined) };
     } catch (err) {
       req.log.error(err);
       return { transcript: text, reply: "Ой, у меня сбой связи. Напишите ещё раз через минуту?" };
@@ -89,18 +104,18 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
   });
 
   app.post("/api/chat", async (req, reply) => {
-    const body = z.object({ conversationId: z.string().uuid().nullish(), text: z.string().min(1).max(4000) }).safeParse(req.body);
+    const body = z.object({ conversationId: z.string().uuid().nullish(), text: z.string().min(1).max(4000), voice: z.boolean().optional() }).safeParse(req.body);
     // other JSON routes may be large (photos); chat text stays small
     if (!body.success) return reply.code(400).send({ error: "bad request" });
     const conv = ensureConversation("web", body.data.conversationId ?? undefined);
-    if (limited(conv.id)) return reply.code(429).send({ conversationId: conv.id, reply: "Давай чуть помедленнее, я не успеваю 🙂" });
-    if (!llmConfigured()) return { conversationId: conv.id, reply: "Я ещё не подключена к модели — заполни LLM_* в .env." };
+    if (limited(conv.id)) return reply.code(429).send({ conversationId: conv.id, reply: "Давайте чуть помедленнее, я не успеваю." });
+    if (!llmConfigured()) return { conversationId: conv.id, reply: "Я ещё не подключена к модели — заполните LLM_* в .env." };
     try {
-      const text = await respond(makeCtx(conv.id), body.data.text);
+      const text = await respond(makeCtx(conv.id), body.data.text, body.data.voice ? VOICE_NOTE : undefined);
       return { conversationId: conv.id, reply: text };
     } catch (err) {
       req.log.error(err);
-      return { conversationId: conv.id, reply: "Ой, у меня сбой связи. Напиши ещё раз через минуту?" };
+      return { conversationId: conv.id, reply: "Ой, у меня сбой связи. Напишите ещё раз через минуту?" };
     }
   });
 

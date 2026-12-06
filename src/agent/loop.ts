@@ -88,7 +88,7 @@ export async function respond(ctx: ToolCtx, userText: string, systemNote?: strin
       save(cid, toolMsg);
     }
   }
-  const fallback = "Что-то я задумалась. Давай я позову человека, он поможет.";
+  const fallback = "Что-то я задумалась. Давайте я позову человека, он поможет.";
   emit({ conversationId: cid, kind: "reply", text: fallback });
   return fallback;
 }

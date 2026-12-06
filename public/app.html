@@ -14,11 +14,23 @@
 </style>
 </head>
 <body>
-<div id="chat"></div>
+<div id="root"></div>
 <script type="module">
   import { mountChat } from "/yuka.js";
+  import { yukaSVG } from "/yuka-avatar.js";
   const tg = window.Telegram?.WebApp;
   tg?.ready(); tg?.expand();
+  const root = document.getElementById("root");
+  const h = (tag, attrs = {}, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) { if (k === "html") n.innerHTML = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v); }
+    for (const kid of kids.flat()) if (kid != null) n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    return n;
+  };
+  const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/></svg>';
+  const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  const NEXT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#0070F0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>';
+
   // ЮKа mode: Telegram's own header and bottom bar turn ЮKassa blue while ЮKа is open.
   const paint = (on) => {
     if (!tg) return;
@@ -27,17 +39,48 @@
     if (tg.isVersionAtLeast?.("7.10")) tg.setBottomBarColor?.(on ? "#0A2540" : "bottom_bar_bg_color");
   };
   paint(true);
-  // Opened from the Rilka app (or ?from=rilka): Telegram's Back returns to the trends with Rilka colors.
+  // Opened from the Rilka app: Telegram's Back returns to the trends with Rilka colors.
   const fromRilka = new URLSearchParams(location.search).get("from") === "rilka" || document.referrer.includes("/tg");
   if (fromRilka && tg?.BackButton) {
     tg.BackButton.show();
     tg.BackButton.onClick(() => { paint(false); tg.BackButton.hide(); location.href = "/tg"; });
   }
+
   const initData = tg?.initData || "";
   if (!initData) {
-    document.getElementById("chat").innerHTML = '<p style="padding:24px;font-family:Onest,sans-serif">Откройте ЮKу из Telegram-бота @rilkaai_bot.</p>';
+    root.innerHTML = '<p style="padding:24px;font-family:Onest,sans-serif">Откройте ЮKу из Telegram-бота @rilkaai_bot.</p>';
   } else {
-    mountChat(document.getElementById("chat"), { full: true, initData });
+    showStart();
+  }
+
+  /** Opens a session: a fresh video, or one of the unfinished ones. Voice mode starts on the same tap. */
+  function openChat(session) {
+    root.replaceChildren();
+    const chat = mountChat(root, { full: true, initData, session, onBack: showStart, onNew: () => openChat({ fresh: true }) });
+    if (session.voice) chat.openVoice();
+  }
+
+  async function showStart() {
+    root.replaceChildren();
+    const list = h("section", { class: "sessions", "aria-label": "Незаконченные ролики" });
+    const face = h("span", { html: yukaSVG("idle", 130) });
+    root.append(h("div", { class: "start" },
+      h("header", {}, h("b", {}, "ЮKа"), h("button", { type: "button", class: "new", onclick: () => openChat({ fresh: true }) }, h("span", { html: PLUS }), "Новый ролик")),
+      h("main", {},
+        h("div", { class: "halo" }, face),
+        h("h1", {}, "Какой ролик снимем?"),
+        h("p", {}, "Расскажите идею своими словами — я напишу сценарий и сразу назову цену"),
+        h("button", { type: "button", class: "btn blue", onclick: () => openChat({ fresh: true, voice: true }) }, h("span", { html: MIC, style: "display:grid" }), "Поговорить голосом"),
+        h("button", { type: "button", class: "link", onclick: () => openChat({ fresh: true }) }, "Написать текстом")),
+      list));
+    // ЮKа is alive on the start screen: she looks around now and then.
+    let t = 0;
+    const blink = setInterval(() => { if (!face.isConnected) return clearInterval(blink); t++; face.innerHTML = yukaSVG(t % 6 === 3 ? "listening" : "idle", 130); }, 1400);
+    const r = await fetch("/api/sessions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ initData }) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    const sessions = r?.sessions || [];
+    if (!sessions.length) return;
+    list.append(h("span", { class: "tc" }, "продолжить"), ...sessions.map((s) =>
+      h("button", { type: "button", class: "sess", onclick: () => openChat({ resume: s.id }) }, h("span", {}, h("b", {}, s.title), h("small", {}, s.status)), h("i", { html: NEXT, style: "display:grid" }))));
   }
 </script>
 </body>

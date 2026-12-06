@@ -17,7 +17,9 @@ CREATE TABLE IF NOT EXISTS conversations (
   mode TEXT NOT NULL DEFAULT 'bot', -- bot | human
   created_at INTEGER NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS conv_tg ON conversations(tg_chat_id) WHERE tg_chat_id IS NOT NULL;
+-- one Telegram user may have several conversations: one per video (sessions)
+DROP INDEX IF EXISTS conv_tg;
+CREATE INDEX IF NOT EXISTS conv_tg_user ON conversations(tg_chat_id, created_at);
 
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -104,7 +106,7 @@ export function getConversation(id: string): Conversation | undefined {
 
 export function ensureConversation(channel: "web" | "tg", id?: string, tgChatId?: string): Conversation {
   if (tgChatId) {
-    const existing = db.prepare("SELECT * FROM conversations WHERE tg_chat_id = ?").get(tgChatId) as Conversation | undefined;
+    const existing = db.prepare("SELECT * FROM conversations WHERE tg_chat_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(tgChatId) as Conversation | undefined;
     if (existing) return existing;
   }
   if (id) {
@@ -124,6 +126,75 @@ export function ensureConversation(channel: "web" | "tg", id?: string, tgChatId?
     "INSERT INTO conversations (id, channel, tg_chat_id, email, stage, mode, created_at) VALUES (@id, @channel, @tg_chat_id, @email, @stage, @mode, @created_at)",
   ).run(c);
   return c;
+}
+
+/** A fresh conversation: one video = one session, nothing from the previous idea leaks in. */
+export function newConversation(channel: "web" | "tg", tgChatId?: string): Conversation {
+  const c: Conversation = { id: newId(), channel, tg_chat_id: tgChatId ?? null, email: null, stage: "greet", mode: "bot", created_at: now() };
+  db.prepare(
+    "INSERT INTO conversations (id, channel, tg_chat_id, email, stage, mode, created_at) VALUES (@id, @channel, @tg_chat_id, @email, @stage, @mode, @created_at)",
+  ).run(c);
+  return c;
+}
+
+export interface SessionInfo {
+  id: string;
+  title: string;
+  status: string;
+  at: number;
+}
+
+const SESSION_DAYS = 7;
+
+/** Unfinished videos of a Telegram user for the start screen: not paid yet, last 7 days, newest first. */
+export function listSessions(tgChatId: string): SessionInfo[] {
+  const since = now() - SESSION_DAYS * 86_400_000;
+  const convs = db
+    .prepare("SELECT id, created_at FROM conversations WHERE tg_chat_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 20")
+    .all(tgChatId, since) as { id: string; created_at: number }[];
+  const out: SessionInfo[] = [];
+  for (const c of convs) {
+    const last = db.prepare("SELECT MAX(created_at) at, COUNT(*) n FROM messages WHERE conversation_id = ? AND role = 'user'").get(c.id) as { at: number | null; n: number };
+    if (!last.n) continue;
+    const order = db.prepare("SELECT status, amount_rub FROM orders WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1").get(c.id) as { status: string; amount_rub: number } | undefined;
+    if (order && ["paid", "delivered", "refunded"].includes(order.status)) continue;
+    const quote = db.prepare("SELECT title, total_rub FROM quotes WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1").get(c.id) as { title: string; total_rub: number } | undefined;
+    const rub = (n: number) => `${n.toLocaleString("ru-RU")} ₽`;
+    const status = order?.status === "pending" ? `ждёт оплаты · ${rub(order.amount_rub)}` : quote ? `сценарий готов · ${rub(quote.total_rub)}` : "идея в работе";
+    let title = quote?.title ?? "";
+    if (!title) {
+      const first = db.prepare("SELECT content FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY id LIMIT 1").get(c.id) as { content: string } | undefined;
+      title = first ? userText(first.content).slice(0, 48) : "Новый ролик";
+    }
+    out.push({ id: c.id, title: title.replace(/^тренд «(.+)»$/, "$1"), status, at: last.at ?? c.created_at });
+  }
+  return out.slice(0, 5);
+}
+
+/** Client-visible text of a stored user message, without code notes («[система: …]»). */
+function userText(content: string): string {
+  const m = JSON.parse(content) as { content?: unknown };
+  const text = typeof m.content === "string" ? m.content : "";
+  return text.split(/\n\n\[(?:система|заметка системы)/)[0]!.trim();
+}
+
+/** Chat history for resuming a session: only what the client and ЮKа said. */
+export function history(conversationId: string, limit = 40): { who: "me" | "yuka"; text: string }[] {
+  const rows = db
+    .prepare("SELECT role, content FROM messages WHERE conversation_id = ? AND role IN ('user','assistant') ORDER BY id DESC LIMIT ?")
+    .all(conversationId, limit * 2) as { role: string; content: string }[];
+  const out: { who: "me" | "yuka"; text: string }[] = [];
+  for (const r of rows.reverse()) {
+    if (r.role === "user") {
+      const t = userText(r.content);
+      if (t && t !== "(фото)") out.push({ who: "me", text: t });
+      else if (t === "(фото)") out.push({ who: "me", text: "фото" });
+    } else {
+      const m = JSON.parse(r.content) as { content?: unknown };
+      if (typeof m.content === "string" && m.content.trim()) out.push({ who: "yuka", text: m.content.trim() });
+    }
+  }
+  return out.slice(-limit);
 }
 
 export function setConversation(id: string, patch: Partial<Pick<Conversation, "email" | "stage" | "mode">>) {

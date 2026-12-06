@@ -8,9 +8,15 @@ const ICON = {
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>',
   out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>',
   lock: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  kb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>',
+  doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
   receipt: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#0070F0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2z"/><path d="M9 7h6M9 11h6"/></svg>',
 };
 const STATUS = { idle: "на связи", listening: "слушает…", thinking: "думает…", working: "работает с ЮKassa…", happy: "оплата прошла", calling_human: "зовёт человека", calm: "на связи" };
+const VOICE_CHIP = "Поговорить голосом";
 const BUSY = new Set(["listening", "thinking", "working"]);
 const rub = (n) => `${Number(n).toLocaleString("ru-RU")} ₽`;
 const secs = (ms) => (ms < 1000 ? `${Math.max(1, Math.round(ms))} мс` : `${(ms / 1000).toFixed(1).replace(".", ",")} с`);
@@ -31,15 +37,18 @@ function h(tag, attrs = {}, ...kids) {
 /** Mounts Yuka's chat into `root`. Returns an API for the demo page (feed hooks). */
 export function mountChat(root, opts = {}) {
   const ui = {};
-  const state = { cid: opts.initData ? null : localStorage.getItem("yuka.c") || null, es: null, avatar: "idle", busyReq: 0, lastChips: null, progress: null, pay: new Map(), onEvent: opts.onEvent || (() => {}), firstAt: null };
+  const state = { cid: opts.initData ? null : localStorage.getItem("yuka.c") || null, es: null, avatar: "idle", busyReq: 0, lastChips: null, progress: null, pay: new Map(), onEvent: opts.onEvent || (() => {}), firstAt: null, card: null, voice: null, sheet: null };
+  let markReady; const ready = new Promise((r) => (markReady = r));
 
   ui.avatar = h("span", { class: "av" });
   ui.status = h("span", {}, STATUS.idle);
   ui.head = h("div", { class: "chat-head" },
-    opts.back ? h("a", { href: opts.back, "aria-label": "Назад", class: "icon-btn", style: "width:36px;height:36px;background:none;color:#0a2540", html: ICON.back }) : null,
+    opts.onBack ? h("button", { type: "button", "aria-label": "К списку роликов", class: "icon-btn", style: "width:36px;height:36px;background:none;color:#0a2540", html: ICON.back, onclick: () => { state.voice?.close(); opts.onBack(); } })
+      : opts.back ? h("a", { href: opts.back, "aria-label": "Назад", class: "icon-btn", style: "width:36px;height:36px;background:none;color:#0a2540", html: ICON.back }) : null,
     ui.avatar,
     h("div", { class: "who" }, h("b", {}, "ЮKа"), ui.status),
-    h("button", { class: "human", type: "button", onclick: () => send("Позовите, пожалуйста, человека") }, "Позвать человека"),
+    opts.onNew ? h("button", { class: "human new", type: "button", onclick: () => { state.voice?.close(); opts.onNew(); } }, h("span", { html: ICON.plus, style: "display:grid;width:16px;height:16px" }), "Новый ролик")
+      : h("button", { class: "human", type: "button", onclick: () => send("Позовите, пожалуйста, человека") }, "Позвать человека"),
   );
   ui.msgs = h("div", { class: "msgs", "aria-live": "polite" });
   ui.input = h("input", { type: "text", id: "yk-input", placeholder: "Сообщение", autocomplete: "off", maxlength: "2000" });
@@ -69,10 +78,11 @@ export function mountChat(root, opts = {}) {
 
   function chips(options) {
     if (state.lastChips) state.lastChips.classList.add("used");
-    state.lastChips = add(h("div", { class: "chips" }, options.map((o) => h("button", { type: "button", class: "chip", onclick: () => send(o) }, o))));
+    state.lastChips = add(h("div", { class: "chips" }, options.map((o) => h("button", { type: "button", class: "chip", onclick: () => (o === VOICE_CHIP ? openVoice() : send(o)) }, o))));
   }
 
   function card(d) {
+    if (d.type === "spec") { state.card = d; state.voice?.card(d); if (state.sheet) renderScenario(d); }
     const lines = (d.lines || []).flatMap((l) => [h("dt", {}, l.label), h("dd", {}, rub(l.rub))]);
     const meta = d.type === "spec" ? `0:${String(d.duration_s).padStart(2, "0")} · 9:16 · ${d.quality === "hd" ? "HD" : "обычное"}` : `0:${String(d.duration_s).padStart(2, "0")} · готовый тренд`;
     add(h("article", { class: "card" },
@@ -81,7 +91,9 @@ export function mountChat(root, opts = {}) {
       d.heroes?.length ? h("ol", { class: "heroes", "aria-label": "Герои и фото" }, d.heroes.map((name, i) => h("li", {}, h("span", { class: "n" }, String(i + 1)), h("span", {}, name), h("span", { class: "tc" }, "фото")))) : null,
       h("dl", {}, lines, h("dt", { class: "total" }, "Итого"), h("dd", { class: "total" }, rub(d.total_rub))),
       d.cheaper ? h("div", { class: "cheaper" }, h("span", {}, `${d.cheaper.change} — `, h("b", {}, rub(d.cheaper.total))), h("button", { type: "button", class: "btn sm", onclick: () => send(`Давайте дешевле: ${d.cheaper.change}`) }, "Выбрать")) : null,
-      d.prompt ? h("details", {}, h("summary", {}, "Сценарий, который ЮKа написала для нейросети"), h("p", {}, d.prompt)) : null,
+      d.foresight?.length ? h("p", { class: "foresight-teaser" }, h("b", {}, "ЮKа подумала за вас: "), d.foresight[0]) : null,
+      d.beats?.length ? h("button", { type: "button", class: "btn ghost", onclick: () => openScenario(state.card) }, h("span", { html: ICON.doc, style: "display:grid;width:18px;height:18px" }), "Сценарий по секундам") : null,
+      !d.beats?.length && d.prompt ? h("details", {}, h("summary", {}, "Сценарий, который ЮKа написала для нейросети"), h("p", {}, d.prompt)) : null,
       h("button", { type: "button", class: "btn dark", onclick: () => send(`Делаем за ${rub(d.total_rub)}`) }, `Делаем за ${rub(d.total_rub)}`),
       h("span", { class: "trace", style: "justify-content:center" }, "цена по формуле Рилки · не нейросеть"),
     ));
@@ -141,6 +153,7 @@ export function mountChat(root, opts = {}) {
     render(e);
   }
   function render(e) {
+    state.voice?.event(e);
     if (e.kind === "choices") return chips(e.data?.options || []);
     if (e.kind === "card") return card(e.data || {});
     if (e.kind === "order") onOrder(e);
@@ -174,8 +187,8 @@ export function mountChat(root, opts = {}) {
     if (!state.firstAt) { state.firstAt = Date.now(); state.onEvent({ kind: "_first", at: state.firstAt }); }
     bubble("me", text);
     const t0 = performance.now();
-    const j = await call("/api/chat", { text });
-    if (j.reply) bubble("yuka", j.reply, `ответ за ${secs(performance.now() - t0)}`);
+    const j = await call("/api/chat", { text, voice: Boolean(state.voice) });
+    if (j.reply) { bubble("yuka", j.reply, `ответ за ${secs(performance.now() - t0)}`); state.voice?.say(j.reply); }
     flush();
   }
 
@@ -188,7 +201,7 @@ export function mountChat(root, opts = {}) {
     node.querySelector(".scan")?.remove();
     node.classList.add(j.ok ? "ok" : "bad");
     node.querySelector(".cap").textContent = j.ok ? "✓ подходит" : j.problem || "не подходит";
-    if (j.reply) bubble("yuka", j.reply);
+    if (j.reply) { bubble("yuka", j.reply); state.voice?.say(j.reply); }
     flush();
   }
 
@@ -226,16 +239,272 @@ export function mountChat(root, opts = {}) {
 
   (async () => {
     setAvatar("idle");
-    const r = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId: state.cid, initData: opts.initData || null }) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    const sess = opts.session || {};
+    const r = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId: state.cid, initData: opts.initData || null, fresh: Boolean(sess.fresh), resume: sess.resume || null }) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
     if (!r) return bubble("yuka", "Сервер недоступен. Обновите страницу чуть позже.");
     state.cid = r.conversationId; if (!opts.initData) localStorage.setItem("yuka.c", state.cid);
     listen();
-    bubble("yuka", r.greeting);
-    chips(["Хочу ролик по своей идее", "Покажите тренды", "Сколько стоит?"]);
+    markReady();
+    if (r.history?.length) {
+      for (const m of r.history) bubble(m.who, m.text);
+      if (r.card) card(r.card);
+      if (r.pay?.url) payCard(r.pay, true);
+    } else {
+      bubble("yuka", r.greeting);
+      if (!sess.voice) chips([VOICE_CHIP, "Хочу ролик по своей идее", "Покажите тренды"]);
+    }
   })();
 
-  return { send, reset: () => { localStorage.removeItem("yuka.c"); location.reload(); } };
+  // ---------- Screenplay sheet: opens over the chat or over voice mode, voice keeps listening ----------
+  function openScenario(d) {
+    if (!d) return;
+    if (!state.sheet) {
+      state.sheet = h("section", { class: "sheet", role: "dialog", "aria-label": "Сценарий ролика" });
+      (state.voice ? state.voice.root : ui.chat).append(state.sheet);
+      state.voice?.compact(true);
+    }
+    renderScenario(d);
+  }
+  function closeScenario() {
+    state.sheet?.remove(); state.sheet = null;
+    state.voice?.compact(false);
+  }
+  function renderScenario(d) {
+    const s = state.sheet;
+    if (!s) return;
+    s.replaceChildren(
+      h("div", { class: "sheet-head" },
+        h("span", { class: "tc" }, `сценарий · версия ${d.revision || 1}`),
+        h("button", { type: "button", class: "link", onclick: closeScenario }, "Свернуть")),
+      h("h2", {}, d.title),
+      h("ol", { class: "beats", "aria-label": "Сцены" }, (d.beats || []).map((b) =>
+        h("li", { class: b.changed && (d.revision || 1) > 1 ? "changed" : "" },
+          h("span", { class: "t" }, b.t),
+          h("span", { class: "a" }, b.action, b.emotion ? h("i", {}, ` ${b.emotion}.`) : null,
+            b.changed && (d.revision || 1) > 1 ? h("span", { class: "mark" }, "изменено по вашей просьбе") : null)))),
+      d.foresight?.length ? h("section", { class: "foresight", "aria-label": "ЮKа подумала за вас" }, h("b", {}, "ЮKа подумала за вас"), d.foresight.map((f) => h("span", {}, f))) : null,
+      d.heroes?.length ? h("p", { class: "sheet-heroes" }, `Герои: ${d.heroes.map((x, i) => `${i + 1}. ${x}`).join(", ")}`) : null,
+      h("div", { class: "sheet-foot" },
+        h("span", { class: "sum" }, h("span", {}, `0:${String(d.duration_s).padStart(2, "0")} · ${d.quality === "hd" ? "HD" : "обычное"} · ${d.people} ${d.people === 1 ? "герой" : "героя"}`), h("b", {}, rub(d.total_rub))),
+        h("button", { type: "button", class: "btn blue", onclick: () => { closeScenario(); send(`Делаем за ${rub(d.total_rub)}`); } }, "Делаем")),
+      state.voice ? null : h("p", { class: "sheet-hint" }, "Хотите что-то поменять — напишите или скажите, ЮKа перепишет нужную сцену"),
+    );
+    s.scrollTop = 0;
+  }
+
+  // ---------- Voice mode: talk, ЮKа notices the pause, answers aloud and listens again ----------
+  const PHASE = { idle: "", listening: "Слушаю…", thinking: "Думаю…", speaking: "Говорю…", muted: "Микрофон выключен" };
+  function openVoice() {
+    if (state.voice) return state.voice;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const v = { on: true, phase: "idle", stream: null, ctx: AC ? new AC() : null, an: null, rec: null, raf: 0, timer: 0, t0: Date.now(), steps: new Map(), speakingTimer: 0 };
+    state.voice = v;
+    unlockSpeech();
+
+    const orb = h("div", { class: "orb" }, h("span", { class: "ring r1" }), h("span", { class: "ring r2" }), h("span", { class: "disc" }), h("span", { class: "face" }));
+    const face = orb.querySelector(".face");
+    const phase = h("span", { class: "phase" });
+    const clock = h("span", { class: "clock" }, "голосовой режим · 0:00");
+    const steps = h("ol", { class: "vsteps", "aria-label": "Что ЮKа делает" });
+    const caption = h("p", { class: "caption", "aria-live": "polite" });
+    const cardBox = h("div", { class: "vcard" });
+    const mic = h("button", { type: "button", class: "vbtn main", "aria-label": "Выключить микрофон", html: ICON.mic });
+    const mini = h("div", { class: "vmini" }, h("span", { class: "mface" }), h("span", { class: "mtext" }, h("b", {}, "Слушаю"), h("span", {}, "скажите, что поменять в сценарии")));
+    v.root = h("section", { class: "voice", role: "dialog", "aria-label": "Голосовой режим" },
+      h("header", {},
+        h("button", { type: "button", class: "vbtn ghost", "aria-label": "Свернуть голосовой режим", html: ICON.down, onclick: () => closeVoice() }),
+        clock, h("span", { style: "width:44px" })),
+      mini,
+      h("main", {}, orb, phase, steps, caption, cardBox),
+      h("footer", {},
+        h("button", { type: "button", class: "vbtn", "aria-label": "Перейти к тексту", html: ICON.kb, onclick: () => closeVoice() }),
+        mic,
+        h("button", { type: "button", class: "vbtn light", "aria-label": "Завершить разговор", html: ICON.x, onclick: () => closeVoice() })),
+    );
+    ui.chat.append(v.root);
+    v.timer = setInterval(() => { const s = Math.round((Date.now() - v.t0) / 1000); clock.textContent = `голосовой режим · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }, 1000);
+
+    const setPhase = (p) => {
+      v.phase = p;
+      v.root.dataset.phase = p;
+      phase.textContent = PHASE[p] || "";
+      face.innerHTML = yukaSVG(p === "speaking" ? "happy" : p === "thinking" ? "thinking" : p === "listening" ? "listening" : "idle", v.compactOn ? 34 : 120);
+      mini.querySelector(".mface").innerHTML = yukaSVG(p === "speaking" ? "happy" : p === "thinking" ? "thinking" : "listening", 34);
+      mini.querySelector("b").textContent = PHASE[p]?.replace("…", "") || "ЮKа";
+      mic.setAttribute("aria-label", p === "muted" ? "Включить микрофон" : p === "speaking" ? "Перебить и сказать" : "Выключить микрофон");
+    };
+
+    const level = () => {
+      if (!v.an) return 0;
+      const a = new Float32Array(v.an.fftSize);
+      v.an.getFloatTimeDomainData(a);
+      let sum = 0; for (const x of a) sum += x * x;
+      return Math.sqrt(sum / a.length);
+    };
+
+    async function listenNow() {
+      if (!v.on) return;
+      if (!v.stream) {
+        try {
+          v.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        } catch {
+          caption.textContent = "Нет доступа к микрофону. Можно написать текстом.";
+          setPhase("muted");
+          return;
+        }
+        if (v.ctx) { const src = v.ctx.createMediaStreamSource(v.stream); v.an = v.ctx.createAnalyser(); v.an.fftSize = 1024; src.connect(v.an); }
+      }
+      if (v.ctx?.state === "suspended") v.ctx.resume().catch(() => {});
+      setPhase("listening");
+      const chunks = [];
+      const rec = new MediaRecorder(v.stream);
+      v.rec = rec;
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      rec.start(250);
+      let spoke = false, last = 0, floor = 0, frames = 0;
+      const start = performance.now();
+      const tick = () => {
+        if (v.rec !== rec || v.phase !== "listening") return;
+        const t = performance.now();
+        const l = level();
+        if (t - start < 500) { floor += l; frames++; }
+        const th = Math.max(0.018, frames ? (floor / frames) * 2.5 : 0.02);
+        orb.style.setProperty("--lvl", Math.min(1, l / (th * 4)).toFixed(2));
+        if (l > th && t - start > 300) { spoke = true; last = t; }
+        if (spoke && t - last > 1200) return finish(rec, chunks);
+        if (!spoke && t - start > 20000) { rec.onstop = null; rec.stop(); return listenNow(); }
+        v.raf = requestAnimationFrame(tick);
+      };
+      // Without an analyser (old WebView), the mic button ends the phrase.
+      if (v.an) v.raf = requestAnimationFrame(tick);
+      v.finish = () => finish(rec, chunks);
+    }
+
+    function stopRec() {
+      cancelAnimationFrame(v.raf);
+      if (v.rec && v.rec.state !== "inactive") { v.rec.onstop = null; v.rec.stop(); }
+      v.rec = null;
+    }
+
+    function finish(rec, chunks) {
+      cancelAnimationFrame(v.raf);
+      setPhase("thinking");
+      caption.textContent = "";
+      rec.onstop = async () => {
+        v.rec = null;
+        const blob = new Blob(chunks, { type: chunks[0]?.type || "audio/webm" });
+        if (blob.size < 2000) return listenNow();
+        await ready;
+        const me = bubble("me", "голосовое…");
+        if (!state.firstAt) { state.firstAt = Date.now(); state.onEvent({ kind: "_first", at: state.firstAt }); }
+        steps.replaceChildren();
+        const j = await call("/api/voice", { data: await b64(blob), mime: blob.type.split(";")[0], voice: true });
+        me.firstChild.textContent = j.transcript ? `«${j.transcript}»` : "голосовое";
+        if (j.transcript) caption.textContent = `«${j.transcript}»`;
+        if (j.reply) { bubble("yuka", j.reply); say(j.reply); }
+        else listenNow();
+        flush();
+      };
+      rec.stop();
+    }
+
+    function say(text) {
+      if (!v.on) return;
+      stopRec();
+      setPhase("speaking");
+      // Captions appear word by word while ЮKа speaks, like subtitles.
+      const words = text.split(/\s+/);
+      caption.textContent = "";
+      let i = 0;
+      clearInterval(v.speakingTimer);
+      v.speakingTimer = setInterval(() => { caption.textContent = words.slice(0, ++i).join(" "); if (i >= words.length) clearInterval(v.speakingTimer); }, 260);
+      const done = () => { clearInterval(v.speakingTimer); caption.textContent = text; if (v.on && v.phase === "speaking") listenNow(); };
+      if (!speak(text, done)) setTimeout(done, Math.min(12000, 600 + words.length * 300));
+    }
+
+    mic.addEventListener("click", () => {
+      if (v.phase === "speaking") { window.speechSynthesis?.cancel(); listenNow(); }
+      else if (v.phase === "listening") { if (v.an) { stopRec(); setPhase("muted"); } else v.finish?.(); }
+      else if (v.phase === "muted") listenNow();
+    });
+
+    v.say = say;
+    v.event = (e) => {
+      if (e.kind === "step") {
+        const key = `${e.data?.tool}:${e.text}`;
+        let li = v.steps.get(key);
+        if (!li) { li = h("li", {}, h("span", { class: "mk" }), h("span", {}, e.text)); v.steps.set(key, li); steps.append(li); }
+        li.className = e.status === "running" ? "run" : e.status === "fail" ? "fail" : "ok";
+        li.firstChild.textContent = e.status === "running" ? "●" : e.status === "fail" ? "✕" : "✓";
+        while (steps.children.length > 4) steps.firstChild.remove();
+      }
+      if (e.kind === "order" && e.data?.url && /Ссылка на оплату|Напоминание/.test(e.text)) {
+        cardBox.replaceChildren(h("a", { class: "btn blue", href: e.data.url, target: "_blank", rel: "noopener", onclick: (ev) => { const tg = window.Telegram?.WebApp; if (tg?.openLink) { ev.preventDefault(); tg.openLink(e.data.url); } } }, `Оплатить ${rub(e.data.amount_rub)}`, h("span", { html: ICON.out, style: "display:grid" })));
+      }
+      if (e.kind === "order" && e.text === "Оплата прошла") cardBox.replaceChildren(h("p", { class: "paid" }, "Оплата прошла — ролик уже снимается"));
+    };
+    v.card = (d) => {
+      cardBox.replaceChildren(h("div", { class: "vcard-in" },
+        h("div", { class: "top" }, h("b", {}, d.title), h("span", { class: "tc" }, `0:${String(d.duration_s).padStart(2, "0")} · ${d.quality === "hd" ? "HD" : "обычное"}`)),
+        h("div", { class: "row" },
+          d.beats?.length ? h("button", { type: "button", class: "btn ghost-dark", onclick: () => openScenario(state.card) }, h("span", { html: ICON.doc, style: "display:grid;width:18px;height:18px" }), "Сценарий") : null,
+          h("button", { type: "button", class: "btn blue", onclick: () => send(`Делаем за ${rub(d.total_rub)}`) }, `Делаем за ${rub(d.total_rub)}`)),
+        h("button", { type: "button", class: "link light", onclick: () => ui.file.click() }, "Прислать фото")));
+    };
+    v.compact = (on) => { v.compactOn = on; v.root.classList.toggle("compact", on); setPhase(v.phase); };
+
+    function closeVoice() {
+      v.on = false;
+      stopRec();
+      window.speechSynthesis?.cancel();
+      clearInterval(v.timer); clearInterval(v.speakingTimer);
+      v.stream?.getTracks().forEach((t) => t.stop());
+      v.ctx?.close().catch(() => {});
+      if (state.sheet && state.sheet.parentNode === v.root) { ui.chat.append(state.sheet); }
+      v.root.remove();
+      state.voice = null;
+    }
+    v.close = closeVoice;
+
+    setPhase("idle");
+    if (state.card) v.card(state.card);
+    // First words: ЮKа greets in a fresh session, otherwise just listens.
+    ready.then(() => { if (!v.on) return; if (ui.msgs.querySelectorAll(".b.me").length === 0) say("Расскажите, какой ролик хотите. Я слушаю."); else listenNow(); });
+    return v;
+  }
+
+  return { send, openVoice, reset: () => { localStorage.removeItem("yuka.c"); location.reload(); } };
 }
+
+// ---------- Speech synthesis (built into the phone; no network) ----------
+let ruVoice = null;
+function pickVoice() {
+  const vs = window.speechSynthesis?.getVoices?.() || [];
+  const ru = vs.filter((v) => /^ru/i.test(v.lang));
+  ruVoice = ru.find((v) => /milena|алёна|alena|katya|dariya|irina|female|жен/i.test(v.name)) || ru.find((v) => v.localService) || ru[0] || null;
+}
+if (window.speechSynthesis) { pickVoice(); window.speechSynthesis.onvoiceschanged = pickVoice; }
+function unlockSpeech() {
+  try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; window.speechSynthesis?.speak(u); } catch { /* no TTS */ }
+}
+/** Speaks Russian text; returns false when the device has no speech synthesis. */
+function speak(text, onend) {
+  const ss = window.speechSynthesis;
+  if (!ss || typeof SpeechSynthesisUtterance === "undefined") return false;
+  ss.cancel();
+  const u = new SpeechSynthesisUtterance(text.replace(/[«»"*_#]/g, "").replace(/₽/g, " рублей"));
+  u.lang = "ru-RU";
+  if (ruVoice) u.voice = ruVoice;
+  u.rate = 1.05;
+  let ended = false;
+  const end = () => { if (!ended) { ended = true; onend(); } };
+  u.onend = end; u.onerror = end;
+  // Some WebViews never fire onend: a safety timer.
+  setTimeout(end, 1500 + text.length * 90);
+  ss.speak(u);
+  return true;
+}
+
 
 async function b64(blob) {
   const buf = new Uint8Array(await blob.arrayBuffer());

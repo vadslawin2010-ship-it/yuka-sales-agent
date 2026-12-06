@@ -126,10 +126,7 @@ export const TOOLS: Record<string, ToolDef> = {
       const title = specTitle(spec);
       const q = saveQuote({ conversation_id: ctx.conversationId, kind: "spec", ref: a.spec_id, title, total_rub: quote.total, lines: JSON.stringify(quote.lines) });
       emit({ conversationId: ctx.conversationId, kind: "decision", text: `Цена по формуле: ${quote.total} ₽`, data: { quote_id: q.id, lines: quote.lines, tool: "quote_video" } });
-      emit({
-        conversationId: ctx.conversationId, kind: "card", text: "Карточка ролика",
-        data: { type: "spec", quote_id: q.id, title: specTitle(spec), scene: spec.scene, duration_s: spec.duration_s, quality: spec.quality, people: spec.people.length, heroes: spec.people.map((p) => p.id), lines: quote.lines, total_rub: quote.total, cheaper: quote.cheaper ?? null, prompt: spec.prompt, beats: spec.beats ?? null, foresight: spec.foresight ?? [], revision: spec.revision ?? 1 },
-      });
+      emit({ conversationId: ctx.conversationId, kind: "card", text: "Карточка ролика", data: specCard(spec, q.id) });
       return { ok: true, quote_id: q.id, total_rub: quote.total, lines: quote.lines, cheaper: quote.cheaper ?? null, note: "Карточка с ценой уже показана клиенту." };
     },
   },
@@ -182,6 +179,21 @@ export const TOOLS: Record<string, ToolDef> = {
     },
   },
 };
+
+/** Data of the video card (passport, screenplay, price) as the client sees it. */
+export function specCard(spec: VideoSpec, quoteId: string) {
+  const quote = priceSpec(spec);
+  return { type: "spec", quote_id: quoteId, title: specTitle(spec), scene: spec.scene, duration_s: spec.duration_s, quality: spec.quality, people: spec.people.length, heroes: spec.people.map((p) => p.id), lines: quote.lines, total_rub: quote.total, cheaper: quote.cheaper ?? null, prompt: spec.prompt, beats: spec.beats ?? null, foresight: spec.foresight ?? [], revision: spec.revision ?? 1 };
+}
+
+/** The latest card and unpaid payment of a conversation, to show again when the client comes back. */
+export function resumeState(conversationId: string) {
+  const q = db.prepare("SELECT id, kind, ref FROM quotes WHERE conversation_id = ? AND kind = 'spec' ORDER BY created_at DESC LIMIT 1").get(conversationId) as { id: string; kind: string; ref: string } | undefined;
+  const row = q ? (db.prepare("SELECT spec FROM specs WHERE id = ?").get(q.ref) as { spec: string } | undefined) : undefined;
+  const card = q && row ? specCard(VideoSpec.parse(JSON.parse(row.spec)), q.id) : null;
+  const order = db.prepare("SELECT * FROM orders WHERE conversation_id = ? AND status = 'pending' ORDER BY created_at DESC LIMIT 1").get(conversationId) as OrderRow | undefined;
+  return { card, pay: order ? payCard(order) : null };
+}
 
 function directorInput(spec: VideoSpec): DirectorInput {
   return { idea: spec.scene, heroes: spec.people, duration_s: spec.duration_s, quality: spec.quality, shots: spec.shots, style: spec.style, audio: spec.audio };

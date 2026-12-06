@@ -181,3 +181,110 @@ a { color: var(--link); }
 .card .heroes li { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--ink); }
 .card .heroes .n { width: 24px; height: 24px; border-radius: 999px; background: var(--blue-50); color: var(--blue); display: grid; place-items: center; font: 600 13px Onest, sans-serif; flex: none; }
 .card .heroes .tc { margin-left: auto; }
+
+/* ---------- header: new video ---------- */
+.chat-head .human.new { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 999px; background: var(--blue-50); color: var(--ink); font-weight: 600; }
+.card .foresight-teaser { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--blue-50); font-size: 14px; line-height: 20px; }
+.card .btn.ghost { border: 1px solid var(--blue-100); height: 44px; border-radius: 999px; }
+.link { border: 0; background: none; padding: 6px 0; color: var(--blue); font-size: 14px; font-weight: 600; }
+.link.light { color: rgba(255, 255, 255, 0.8); }
+
+/* ---------- voice mode (design/Voice.dc.html, VoiceReply.dc.html) ---------- */
+.voice { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--ink); color: #fff; }
+.voice header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; }
+.voice .clock { font: 500 13px/18px var(--mono); color: var(--cyan); }
+.voice main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 20px 0; }
+.voice footer { display: flex; align-items: center; justify-content: center; gap: 28px; padding: 14px 24px calc(24px + env(safe-area-inset-bottom)); }
+.vbtn { width: 56px; height: 56px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.12); color: #fff; display: grid; place-items: center; }
+.vbtn svg { width: 22px; height: 22px; }
+.vbtn.main { width: 76px; height: 76px; background: var(--blue); }
+.vbtn.main svg { width: 30px; height: 30px; }
+.vbtn.light { background: #fff; color: var(--ink); }
+.vbtn.ghost { width: 44px; height: 44px; background: none; }
+.voice[data-phase="muted"] .vbtn.main, .voice[data-phase="speaking"] .vbtn.main, .voice[data-phase="thinking"] .vbtn.main { background: rgba(255, 255, 255, 0.12); }
+
+.orb { --lvl: 0; position: relative; width: 220px; height: 220px; flex: none; display: grid; place-items: center; margin-top: 12px; }
+.orb .disc { position: absolute; inset: 40px; border-radius: 50%; background: var(--blue-50); transform: scale(calc(1 + var(--lvl) * 0.08)); transition: transform 0.08s; }
+.orb .face { position: relative; }
+.orb .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--cyan); opacity: 0; }
+.voice[data-phase="listening"] .orb .ring { animation: vring 1.8s ease-out infinite; }
+.voice[data-phase="listening"] .orb .r2 { animation-delay: 0.9s; }
+.voice[data-phase="speaking"] .orb .r1 { border: 3px solid var(--lime); inset: 18px; opacity: 1; animation: vspeak 1.1s ease-in-out infinite; }
+.voice[data-phase="thinking"] .orb .r1 { inset: 30px; opacity: 1; border: 3px solid transparent; border-top-color: var(--cyan); border-right-color: var(--lime); animation: vspin 1s linear infinite; }
+@keyframes vring { 0% { transform: scale(0.82); opacity: 0.7; } 100% { transform: scale(1.22); opacity: 0; } }
+@keyframes vspeak { 0%, 100% { transform: scale(0.96); opacity: 0.5; } 50% { transform: scale(1.04); opacity: 0.95; } }
+@keyframes vspin { to { transform: rotate(360deg); } }
+.voice .phase { font-size: 15px; font-weight: 600; color: var(--cyan); min-height: 21px; }
+.voice[data-phase="speaking"] .phase { color: var(--lime); }
+.vsteps { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 4px; font: 500 13px/18px var(--mono); color: rgba(255, 255, 255, 0.75); }
+.vsteps:empty { display: none; }
+.vsteps li { display: flex; gap: 8px; }
+.vsteps .ok .mk { color: var(--lime); }
+.vsteps .run .mk { color: var(--cyan); animation: vblink 1s steps(1) infinite; }
+.vsteps .fail .mk { color: var(--danger); }
+@keyframes vblink { 50% { opacity: 0.2; } }
+.voice .caption { margin: 0; width: 100%; font-size: 19px; line-height: 27px; font-weight: 500; min-height: 27px; }
+.vcard { width: 100%; padding-bottom: 8px; }
+.vcard:empty { display: none; }
+.vcard-in { display: flex; flex-direction: column; gap: 10px; }
+.vcard-in .top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.vcard-in .tc { font: 500 12px/16px var(--mono); color: rgba(255, 255, 255, 0.6); }
+.vcard-in .row { display: flex; gap: 10px; }
+.vcard-in .row .btn { flex: 1; height: 50px; font-size: 15px; }
+.btn.ghost-dark { background: none; border: 2px solid rgba(255, 255, 255, 0.35); color: #fff; }
+.vcard .paid { margin: 0; padding: 12px; border-radius: 14px; background: var(--lime); color: var(--ink); font-weight: 600; text-align: center; }
+.vmini { display: none; }
+.voice.compact .vmini { display: flex; align-items: center; gap: 12px; padding: 0 16px 12px; }
+.vmini .mface { width: 44px; height: 44px; border-radius: 50%; background: var(--blue-50); display: grid; place-items: center; flex: none; }
+.vmini .mtext { display: flex; flex-direction: column; }
+.vmini b { font-size: 15px; color: var(--cyan); }
+.vmini .mtext span { font-size: 13px; color: rgba(255, 255, 255, 0.7); }
+.voice.compact main, .voice.compact footer { display: none; }
+
+/* ---------- screenplay sheet (design/Scenario.dc.html) ---------- */
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; top: 64px; z-index: 30; display: flex; flex-direction: column; gap: 14px; padding: 18px 18px 0; border-radius: 24px 24px 0 0; background: #fff; color: var(--ink); overflow-y: auto; box-shadow: 0 -8px 32px rgba(10, 37, 64, 0.25); }
+.voice .sheet { top: 76px; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.sheet-head .tc { font: 500 12px/16px var(--mono); color: var(--ink-3); }
+.sheet h2 { margin: 0; font-size: 22px; line-height: 28px; }
+.beats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.beats li { display: flex; gap: 12px; font-size: 15px; line-height: 21px; }
+.beats li.changed { margin: 0 -8px; padding: 8px; border-radius: 12px; background: #f3fbe3; }
+.beats .t { flex: none; width: 40px; font: 500 12px/21px var(--mono); color: var(--blue); }
+.beats .a { display: flex; flex-direction: column; gap: 4px; }
+.beats i { color: var(--ink-2); }
+.beats .mark { font: 500 12px/16px var(--mono); color: #3b6b00; }
+.foresight { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: var(--blue-50); font-size: 14px; line-height: 20px; }
+.sheet-heroes { margin: 0; font-size: 14px; color: var(--ink-2); }
+.sheet-foot { position: sticky; bottom: 0; margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 14px 0 calc(20px + env(safe-area-inset-bottom)); border-top: 1px solid var(--blue-100); background: #fff; }
+.sheet-foot .sum { display: flex; flex-direction: column; font-size: 13px; color: var(--ink-3); }
+.sheet-foot .sum b { font-size: 20px; color: var(--ink); }
+.sheet-foot .btn { flex: 1; }
+.sheet-hint { margin: -6px 0 12px; font-size: 13px; color: var(--ink-3); text-align: center; }
+
+/* ---------- start screen of the Mini App (design/Start.dc.html) ---------- */
+.start { min-height: var(--tg-viewport-stable-height, 100dvh); display: flex; flex-direction: column; background: var(--bg); }
+.start header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; }
+.start header b { font-size: 16px; }
+.start .new { height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #fff; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink); }
+.start .new span { display: grid; width: 16px; height: 16px; }
+.start main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 0 24px; }
+.start .halo { position: relative; width: 200px; height: 200px; display: grid; place-items: center; }
+.start .halo::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--cyan); animation: halo 2.4s ease-in-out infinite; }
+.start .halo::after { content: ""; position: absolute; inset: 22px; border-radius: 50%; background: #fff; }
+.start .halo > span { position: relative; z-index: 1; }
+@keyframes halo { 0%, 100% { transform: scale(1); opacity: 0.55; } 50% { transform: scale(1.08); opacity: 0.25; } }
+.start h1 { margin: 0; font-size: 26px; line-height: 32px; text-align: center; }
+.start main p { margin: -8px 0 0; font-size: 16px; line-height: 22px; color: var(--ink-2); text-align: center; }
+.start .btn.blue { width: 100%; height: 56px; font-size: 17px; }
+.start .btn.blue svg { width: 20px; height: 20px; }
+.start .sessions { display: flex; flex-direction: column; gap: 8px; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); }
+.start .sessions .tc { font: 500 12px/16px var(--mono); color: var(--ink-3); }
+.start .sess { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 0; border-radius: 20px; background: #fff; color: var(--ink); text-align: left; }
+.start .sess span { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.start .sess b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start .sess small { font-size: 13px; color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { .orb .ring, .start .halo::before, .vsteps .run .mk { animation: none !important; } }
+/* In text mode the composer stays visible under the sheet: edits are typed while the screenplay is open */
+.chat > .sheet { bottom: 76px; border-radius: 24px; box-shadow: 0 8px 32px rgba(10, 37, 64, 0.25); }
+.chat > .sheet .sheet-foot { padding-bottom: 14px; }

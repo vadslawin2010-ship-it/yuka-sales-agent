@@ -137,3 +137,24 @@ describe("режиссёр", () => {
     expect(marked.beats.map((b) => b.changed)).toEqual([false, true]);
   });
 });
+
+import { history, listSessions, newConversation } from "../src/db/db.js";
+
+describe("сессии: один ролик — один разговор", () => {
+  const tg = "777" + Date.now();
+  const ins = (cid: string, role: string, content: string) =>
+    db.prepare("INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)").run(cid, role, JSON.stringify({ role, content }), Date.now());
+  it("новый ролик начинается с чистого листа, старый остаётся в списке", () => {
+    const a = newConversation("tg", tg);
+    ins(a.id, "user", "Мотоцикл и пёс на трассе\n\n[система: голосовой режим — ответ прозвучит голосом.]");
+    ins(a.id, "assistant", "Отличная идея!");
+    const b = newConversation("tg", tg);
+    expect(b.id).not.toBe(a.id);
+    expect(history(b.id)).toEqual([]);
+    expect(ensureConversation("tg", undefined, tg).id).toBe(b.id);
+    const list = listSessions(tg);
+    expect(list.map((s) => s.id)).toEqual([a.id]); // b has no messages yet
+    expect(list[0]!.title).toBe("Мотоцикл и пёс на трассе");
+    expect(history(a.id)).toEqual([{ who: "me", text: "Мотоцикл и пёс на трассе" }, { who: "yuka", text: "Отличная идея!" }]);
+  });
+});
