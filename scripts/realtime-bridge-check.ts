@@ -8,6 +8,7 @@ const s = (await fetch(`${base}/api/session`, { method: "POST", headers: { "cont
 const ws = new WebSocket(`${base.replace("http", "ws")}/api/realtime?c=${s.conversationId}`);
 let audio = 0;
 let step = 0;
+let quiet: ReturnType<typeof setTimeout> | undefined;
 const t0 = Date.now();
 const log = (...a: unknown[]) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s`, ...a);
 ws.on("message", (data, isBinary) => {
@@ -15,8 +16,12 @@ ws.on("message", (data, isBinary) => {
   const e = JSON.parse(String(data));
   if (e.type === "agent_delta") return;
   log(e.type, String(e.text ?? e.name ?? e.message ?? "").slice(0, 160), e.type === "agent_done" ? `(audio ${audio} B)` : "");
-  const turns = ["Хочу ролик: мы с другом в костюмах супергероев спасаем ночной город", "Мне нравится, давайте так. Делайте сценарий.", "Пусть в конце мы прыгаем с крыши и летим над проспектом"];
-  if (e.type === "ready" || e.type === "agent_done") { const t = turns[step++]; if (t) setTimeout(() => ws.send(JSON.stringify({ type: "say", text: t })), 300); else setTimeout(() => { log("done, audio bytes:", audio); process.exit(0); }, 1500); }
+  const turns = ["Хочу ролик: мы с другом в костюмах супергероев спасаем ночной город", "Да, подтверждаю"];
+  // Next client line only after ЮKа has been quiet for 4 s (she may speak, call tools, speak again).
+  if (e.type === "ready" || e.type === "agent_done" || e.type === "tool") {
+    clearTimeout(quiet);
+    quiet = setTimeout(() => { const t = turns[step++]; if (t) { log("client:", t); ws.send(JSON.stringify({ type: "say", text: t })); } else { log("done, audio bytes:", audio); process.exit(0); } }, e.type === "ready" ? 300 : 4000);
+  }
 });
 ws.on("unexpected-response", (_q, r) => { log("HTTP", r.statusCode); process.exit(1); });
 setTimeout(() => { log("done, audio bytes:", audio); process.exit(0); }, 80_000);

@@ -82,7 +82,9 @@ export const TOOLS: Record<string, ToolDef> = {
       const bad2 = moderation(spec.prompt);
       if (bad2) return { ok: false, hint: bad2 };
       const id = saveSpec(ctx.conversationId, spec);
-      return { ok: true, spec_id: id, title: spec.title ?? null, beats: spec.beats ?? null, foresight: spec.foresight ?? [], people: spec.people.length, duration_s: spec.duration_s, quality: spec.quality, shots: spec.shots, next: "вызови quote_video с этим spec_id" };
+      // One step for the client: the screenplay and its price arrive together, no second call to forget.
+      const q = await TOOLS.quote_video!.run({ spec_id: id }, ctx);
+      return { ok: true, spec_id: id, quote_id: q.quote_id, total_rub: q.total_rub, title: spec.title ?? null, beats: spec.beats ?? null, foresight: spec.foresight ?? [], people: spec.people.length, duration_s: spec.duration_s, quality: spec.quality, note: "Карточка со сценарием и ценой уже на экране. Коротко расскажи, что получится, назови цену и спроси: «Подтверждаете?»" };
     },
   },
 
@@ -165,6 +167,20 @@ export const TOOLS: Record<string, ToolDef> = {
     async run(a, ctx) {
       emit({ conversationId: ctx.conversationId, kind: "choices", text: "Варианты ответа", data: { options: a.options } });
       return { ok: true };
+    },
+  },
+
+  confirm_video: {
+    label: "Клиент подтвердил ролик",
+    description: "Клиент подтвердил ролик и цену («да», «подтверждаю», «делаем»). Показывает на экране плитки для фото героев. Вызывай сразу после подтверждения, не переспрашивай.",
+    params: z.object({ quote_id: z.string().uuid() }),
+    async run(a, ctx) {
+      const q = db.prepare("SELECT id, ref, total_rub FROM quotes WHERE id = ? AND conversation_id = ?").get(a.quote_id, ctx.conversationId) as { id: string; ref: string; total_rub: number } | undefined;
+      if (!q) return { ok: false, hint: "Такой цены нет. Возьми quote_id из последнего draft_video_spec или quote_video." };
+      const row = db.prepare("SELECT spec FROM specs WHERE id = ?").get(q.ref) as { spec: string } | undefined;
+      const heroes = row ? VideoSpec.parse(JSON.parse(row.spec)).people.map((p) => p.id) : [];
+      emit({ conversationId: ctx.conversationId, kind: "agreed", text: "Клиент подтвердил ролик", data: { quote_id: q.id, total_rub: q.total_rub, heroes } });
+      return { ok: true, heroes, note: "На экране плитки для фото. Скажи коротко: пришлите фото героев — по одному на каждого, назови их." };
     },
   },
 

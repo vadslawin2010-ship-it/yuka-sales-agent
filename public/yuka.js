@@ -191,6 +191,12 @@ export function mountChat(root, opts = {}) {
   }
   function render(e) {
     state.voice?.event(e);
+    if (e.kind === "step" && (e.data?.tool === "draft_video_spec" || e.data?.tool === "edit_screenplay")) {
+      if (e.status === "running") building(true, e.data.tool === "draft_video_spec" ? "ЮKа собирает ролик…" : "ЮKа переписывает сцену…");
+      else if (e.status === "fail") building(false);
+    }
+    if (e.kind === "card") building(false);
+    if (e.kind === "agreed") return agreedByVoice(e.data || {});
     if (e.kind === "choices") return chips(e.data?.options || []);
     if (e.kind === "card") return card(e.data || {});
     if (e.kind === "form" && e.data?.type === "email") { if (state.voice) state.voice.close(); return emailForm(); }
@@ -231,6 +237,34 @@ export function mountChat(root, opts = {}) {
     const j = await call("/api/chat", { text, voice: Boolean(state.voice) });
     if (j.reply) { bubble("yuka", j.reply, `ответ за ${secs(performance.now() - t0)}`); state.voice?.say(j.reply); }
     flush();
+  }
+
+  /** Confirmed by voice (confirm_video): same instant reaction, without sending text back. */
+  function agreedByVoice(data) {
+    if (state.agreed === data.quote_id) return;
+    state.agreed = data.quote_id;
+    document.querySelectorAll(".agree").forEach((b) => { b.disabled = true; b.textContent = "Подтверждено ✓"; });
+    state.heroes = data.heroes?.length ? data.heroes : state.heroes || ["Вы"];
+    showSlots();
+    if (state.card) state.voice?.card(state.card);
+  }
+
+  // «Собираю ролик»: a live placeholder while the director writes and the price is computed.
+  function building(on, label) {
+    if (on) {
+      if (state.buildNode?.isConnected) { state.buildNode.querySelector(".lbl").textContent = label; return; }
+      state.buildNode = add(h("article", { class: "building" },
+        h("div", { class: "top" }, h("span", { class: "spin" }), h("b", { class: "lbl" }, label)),
+        h("div", { class: "bars" }, h("i"), h("i"), h("i")),
+        h("ol", { class: "bsteps" }, h("li", { class: "on" }, "сюжет и эмоции"), h("li", {}, "камера и свет"), h("li", {}, "проверка рисков"), h("li", {}, "цена по формуле"))));
+      let k = 0;
+      state.buildTimer = setInterval(() => { const li = state.buildNode?.querySelectorAll(".bsteps li"); if (!li) return; k = Math.min(k + 1, li.length - 1); li.forEach((x, i) => x.className = i < k ? "ok" : i === k ? "on" : ""); }, 1100);
+      state.voice?.building(true, label);
+    } else {
+      clearInterval(state.buildTimer);
+      state.buildNode?.remove(); state.buildNode = null;
+      state.voice?.building(false);
+    }
   }
 
   /** «Делаем»: an instant reaction (magic + photo slots) while the model answers in the background. */
@@ -694,6 +728,15 @@ export function mountChat(root, opts = {}) {
           d.beats?.length ? h("button", { type: "button", class: "btn ghost-dark", onclick: () => openScenario(state.card) }, h("span", { html: ICON.doc, style: "display:grid;width:18px;height:18px" }), "Сценарий") : null,
           h("button", { type: "button", class: "btn blue agree", onclick: (ev) => agree(d, ev.currentTarget) }, `Делаем за ${rub(d.total_rub)}`)),
         state.agreed ? slotsView(d.heroes || []) : null));
+    };
+    v.building = (on, label) => {
+      if (on) {
+        v.root.classList.add("has-card");
+        cardBox.replaceChildren(h("div", { class: "building dark" },
+          h("div", { class: "top" }, h("span", { class: "spin" }), h("b", {}, label || "ЮKа собирает ролик…")),
+          h("div", { class: "bars" }, h("i"), h("i"), h("i"))));
+        setPhase("thinking"); phase.textContent = label || "Собираю ролик…";
+      } else if (cardBox.querySelector(".building")) cardBox.replaceChildren();
     };
     v.compact = (on) => { v.compactOn = on; v.root.classList.toggle("compact", on); setPhase(v.phase); };
 

@@ -17,7 +17,9 @@ import { runTool, TOOLS, type ToolCtx } from "./agent/tools.js";
  * Us → browser: binary frames = PCM16 mono at RATE (ЮKа's voice); text frames = JSON events.
  */
 export const RATE = 44100;
-const VOICE_TOOLS = ["draft_video_spec", "edit_screenplay", "quote_video", "request_email", "checkout", "check_payment", "request_refund", "call_human"];
+const VOICE_TOOLS = ["draft_video_spec", "edit_screenplay", "confirm_video", "quote_video", "request_email", "checkout", "request_refund", "call_human"];
+// She said she would do something but did not call a tool: code nudges her once.
+const PROMISE = /(рассчита|посчита|прикин|напиш[уе] сценар|соберу|подготовлю|обновлю|поправлю|перепиш|запуска)/i;
 
 export const realtimeConfigured = () => Boolean(config.YANDEX_API_KEY && config.YANDEX_FOLDER_ID);
 
@@ -39,7 +41,9 @@ function instructions(cid: string): string {
 
 СЕЙЧАС ГОЛОСОВОЙ РАЗГОВОР. Ты говоришь вслух, как живой режиссёр с клиентом:
 - коротко, 1–2 фразы, живо и тепло; можно «так, смотрите…», «а что если…», «мм, нравится»;
-- как только понятно, кто в кадре и что происходит, СРАЗУ вызови draft_video_spec, а потом quote_video — детали не уточняй, режиссёр продумает сам; до карточки с ценой фото и почту не проси;
+- как только понятно, кто в кадре и что происходит, СРАЗУ вызови draft_video_spec — он пишет сценарий и сразу считает цену; детали не уточняй, режиссёр продумает сам;
+- обещаешь «посчитаю», «напишу» — в этом же ответе вызывай инструмент, иначе клиент ждёт впустую;
+- после карточки: в двух фразах что получится, цена, «Подтверждаете?»; на «да» — сразу confirm_video; фото и почту до этого не проси;
 - правки сюжета — edit_screenplay; перед вызовом инструмента скажи короткую фразу вроде «Так, дайте подумать…»;
 - голосом обсуждаете только идею и сценарий; фото, почта, длительность, качество и оплата — на экране, кнопками, голосом — одна подсказка;
 - цены называй только из ответа инструментов.
@@ -67,6 +71,10 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
   let ready = false;
   const queue: Buffer[] = [];
   let agentText = "";
+  let toolInResponse = false;
+  let responses = 0;
+  let toolsSeen = 0;
+  let nudged = 0;
 
   up.on("open", () => {
     const session: Record<string, unknown> = {
@@ -97,6 +105,9 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
       case "response.output_audio.delta":
         if (e.delta && client.readyState === WebSocket.OPEN) client.send(Buffer.from(e.delta, "base64"));
         break;
+      case "response.created":
+        responses++;
+        break;
       case "input_audio_buffer.speech_started":
         send({ type: "speech_started" });
         avatar(cid, "listening");
@@ -112,14 +123,32 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
       case "response.output_audio_transcript.delta":
         if (e.delta) { agentText += e.delta; send({ type: "agent_delta", delta: e.delta }); }
         break;
-      case "response.done":
+      case "response.done": {
+        const said = agentText;
         if (agentText) { save(cid, "assistant", agentText); send({ type: "agent_done", text: agentText }); agentText = ""; }
-        avatar(cid, "idle");
+        if (!toolInResponse && PROMISE.test(said) && nudged < 2 && up.readyState === WebSocket.OPEN) {
+          // Wait a moment: the tool call often comes in the next response by itself.
+          const mark = responses;
+          setTimeout(() => {
+            if (responses !== mark || toolsSeen > toolsAtDone || up.readyState !== WebSocket.OPEN) return;
+            nudged++;
+            up.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "[система: ты пообещала это сделать — вызови нужный инструмент прямо сейчас, без лишних слов.]" }] } }));
+            up.send(JSON.stringify({ type: "response.create" }));
+          }, 1500);
+          const toolsAtDone = toolsSeen;
+        } else {
+          avatar(cid, "idle");
+          if (toolInResponse) nudged = 0;
+        }
+        toolInResponse = false;
         break;
+      }
       case "response.output_item.done": {
         const it = e.item;
         if (it?.type !== "function_call" || !it.call_id) break;
         const name = it.name ?? "";
+        toolInResponse = true;
+        toolsSeen++;
         send({ type: "tool", name });
         const result = VOICE_TOOLS.includes(name) ? await runTool(name, it.arguments ?? "{}", makeCtx(cid)) : { ok: false, hint: `Инструмента ${name} нет` };
         up.send(JSON.stringify({ type: "conversation.item.create", item: { type: "function_call_output", call_id: it.call_id, output: JSON.stringify(result) } }));

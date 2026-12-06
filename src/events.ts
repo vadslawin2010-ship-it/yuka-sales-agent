@@ -4,7 +4,7 @@ import { db, now } from "./db/db.js";
 /** Agent activity feed: persisted for audit and streamed to channels (SSE / Telegram). */
 export type FeedEvent = {
   conversationId: string | null;
-  kind: "step" | "mcp" | "security" | "decision" | "reply" | "avatar" | "order" | "card" | "choices" | "form";
+  kind: "step" | "mcp" | "security" | "decision" | "reply" | "avatar" | "order" | "card" | "choices" | "form" | "agreed";
   text: string;
   data?: unknown;
   ms?: number;
