@@ -208,6 +208,8 @@ describe("дирижёр голосового режима", () => {
     const c = ensureConversation("web");
     expect(mandatoryStep(c.id, "Хочу ролик, как я улыбаюсь на краю света")).toBe("draft_video_spec");
     expect(mandatoryStep(c.id, "привет")).toBeNull();
+    expect(mandatoryStep(c.id, "А что мне нужно рассказать?")).toBeNull();
+    expect(mandatoryStep(c.id, "Как это вообще работает у вас")).toBeNull();
     expect(mandatoryStep(c.id, "почта me@mail.ru")).toBeNull(); // no price yet
     saveQuote({ conversation_id: c.id, kind: "spec", ref: "x", title: "t", total_rub: 290, lines: "[]" });
     expect(mandatoryStep(c.id, "Почта для чека: me@mail.ru")).toBe("checkout");

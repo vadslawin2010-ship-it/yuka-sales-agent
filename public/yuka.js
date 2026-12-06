@@ -448,7 +448,7 @@ export function mountChat(root, opts = {}) {
     state.voice = v;
     unlockSpeech();
     out.ctx = v.ctx;
-    ready.then(() => warmUp(["Здравствуйте, я ЮKа, ИИ-помощница Рилки. Давайте воплотим вашу идею в жизнь!", "Секундочку…", "Ой, как интересно! Сейчас подумаю…", "Мне нравится. Минутку…", "Уже вижу картинку… Подбираю свет и камеру.", "Отлично! Запускаю…"]));
+    ready.then(() => warmUp(["Здравствуйте, я ЮKа, ИИ-помощница Рилки. Давайте воплотим вашу идею в жизнь! Расскажите, какое видео хотите: кто в кадре и что происходит.", "Секундочку…", "Ой, как интересно! Сейчас подумаю…", "Мне нравится. Минутку…", "Уже вижу картинку… Подбираю свет и камеру.", "Отлично! Запускаю…"]));
 
     const orb = h("div", { class: "orb" }, h("span", { class: "ring r1" }), h("span", { class: "ring r2" }), h("span", { class: "disc" }), h("span", { class: "face" }));
     const face = orb.querySelector(".face");
@@ -680,7 +680,7 @@ export function mountChat(root, opts = {}) {
           live = true; v.rate = e.rate || 44100;
           setPhase("listening");
           startMic();
-          if (ui.msgs.querySelectorAll(".b.me").length === 0) v.rtSay("[система: клиент открыл голосовой режим. Скажи дословно, слово в слово, и больше ничего: «Здравствуйте, я ЮKа, ИИ-помощница Рилки. Давайте воплотим вашу идею в жизнь!»]");
+          if (ui.msgs.querySelectorAll(".b.me").length === 0) v.rtSay("[система: клиент открыл голосовой режим. Скажи дословно, слово в слово, и больше ничего: «Здравствуйте, я ЮKа, ИИ-помощница Рилки. Давайте воплотим вашу идею в жизнь! Расскажите, какое видео хотите: кто в кадре и что происходит.»]");
         } else if (e.type === "speech_started") { stopPlayback(); setPhase("listening"); caption.textContent = ""; }
         else if (e.type === "speech_stopped") { setPhase("thinking"); phase.textContent = "Думаю…"; }
         else if (e.type === "user_text") { caption.textContent = `«${e.text}»`; bubble("me", e.text); if (!state.firstAt) { state.firstAt = Date.now(); state.onEvent({ kind: "_first", at: state.firstAt }); } }
@@ -807,7 +807,7 @@ export function mountChat(root, opts = {}) {
     ready.then(async () => {
       if (!v.on) return;
       if (await realtimeAvailable()) return startRealtime();
-      if (ui.msgs.querySelectorAll(".b.me").length === 0) say("Здравствуйте, я ЮKа, ИИ-помощница Рилки. Давайте воплотим вашу идею в жизнь!"); else listenNow();
+      if (ui.msgs.querySelectorAll(".b.me").length === 0) say("Здравствуйте, я ЮKа, ИИ-помощница Рилки. Давайте воплотим вашу идею в жизнь! Расскажите, какое видео хотите: кто в кадре и что происходит."); else listenNow();
     });
     return v;
   }

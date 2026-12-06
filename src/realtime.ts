@@ -91,8 +91,10 @@ export function mandatoryStep(cid: string, text: string): string | null {
     const active = db.prepare("SELECT 1 FROM orders WHERE conversation_id = ? AND status IN ('pending','paid','delivered') LIMIT 1").get(cid);
     return quote && !active ? "checkout" : null;
   }
+  // Only an idea starts the director: a question («а что рассказать?») gets an answer, not a screenplay.
   const words = text.trim().split(/\s+/).length;
-  if (!quote && words >= 4) return "draft_video_spec";
+  const question = /\?\s*$/.test(text.trim()) || /^(а\s+)?(что|как|какой|какая|какое|какие|зачем|почему|сколько|можно|где|когда|кто)(?=[\s,?!.]|$)/i.test(text.trim());
+  if (!quote && words >= 4 && !question) return "draft_video_spec";
   return null;
 }
 
