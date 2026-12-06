@@ -187,6 +187,7 @@ export function history(conversationId: string, limit = 40): { who: "me" | "yuka
   for (const r of rows.reverse()) {
     if (r.role === "user") {
       const t = userText(r.content);
+      if (t.startsWith("[система")) continue;
       if (t && t !== "(фото)") out.push({ who: "me", text: t });
       else if (t === "(фото)") out.push({ who: "me", text: "фото" });
     } else {

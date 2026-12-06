@@ -91,12 +91,40 @@ export function mountChat(root, opts = {}) {
       d.heroes?.length ? h("ol", { class: "heroes", "aria-label": "Герои и фото" }, d.heroes.map((name, i) => h("li", {}, h("span", { class: "n" }, String(i + 1)), h("span", {}, name), h("span", { class: "tc" }, "фото")))) : null,
       h("dl", {}, lines, h("dt", { class: "total" }, "Итого"), h("dd", { class: "total" }, rub(d.total_rub))),
       d.cheaper ? h("div", { class: "cheaper" }, h("span", {}, `${d.cheaper.change} — `, h("b", {}, rub(d.cheaper.total))), h("button", { type: "button", class: "btn sm", onclick: () => send(`Давайте дешевле: ${d.cheaper.change}`) }, "Выбрать")) : null,
+      d.type === "spec" && d.quote_id ? params(d) : null,
       d.foresight?.length ? h("p", { class: "foresight-teaser" }, h("b", {}, "ЮKа подумала за вас: "), d.foresight[0]) : null,
       d.beats?.length ? h("button", { type: "button", class: "btn ghost", onclick: () => openScenario(state.card) }, h("span", { html: ICON.doc, style: "display:grid;width:18px;height:18px" }), "Сценарий по секундам") : null,
       !d.beats?.length && d.prompt ? h("details", {}, h("summary", {}, "Сценарий, который ЮKа написала для нейросети"), h("p", {}, d.prompt)) : null,
       h("button", { type: "button", class: "btn dark", onclick: () => send(`Делаем за ${rub(d.total_rub)}`) }, `Делаем за ${rub(d.total_rub)}`),
       h("span", { class: "trace", style: "justify-content:center" }, "цена по формуле Рилки · не нейросеть"),
     ));
+  }
+
+  /** Duration and quality: one tap, code reprices, no questions from the model. */
+  function params(d) {
+    const pick = async (patch, btn) => {
+      btn.closest(".params")?.classList.add("busy");
+      await ready;
+      const r = await fetch("/api/requote", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId: state.cid, quote_id: d.quote_id, ...patch }) }).then((x) => x.json()).catch(() => null);
+      if (!r?.ok) btn.closest(".params")?.classList.remove("busy");
+    };
+    const seg = (label, items, cur, key) => h("div", { class: "seg", role: "group", "aria-label": label },
+      h("span", { class: "tc" }, label),
+      items.map(([v, t]) => h("button", { type: "button", "aria-pressed": String(v === cur), onclick: (ev) => v !== cur && pick({ [key]: v }, ev.currentTarget) }, t)));
+    return h("div", { class: "params" },
+      seg("длительность", [[5, "5 с"], [10, "10 с"], [15, "15 с"], [20, "20 с"]], d.duration_s, "duration_s"),
+      seg("качество", [["sd", "обычное"], ["hd", "HD"]], d.quality, "quality"));
+  }
+
+  /** E-mail for the receipt: a real field, not a chat question. */
+  function emailForm() {
+    const input = h("input", { type: "email", inputmode: "email", autocomplete: "email", placeholder: "you@mail.ru", required: true, id: "yk-email" });
+    const f = h("form", { class: "mailform" },
+      h("label", { for: "yk-email" }, "Почта для чека"),
+      h("div", { class: "row" }, input, h("button", { type: "submit", class: "btn blue" }, "Готово")));
+    f.addEventListener("submit", (ev) => { ev.preventDefault(); const v = input.value.trim(); if (!v) return; f.classList.add("used"); input.disabled = true; send(`Почта для чека: ${v}`); });
+    add(f);
+    setTimeout(() => input.focus(), 50);
   }
 
   function payCard(d, reminder) {
@@ -149,13 +177,14 @@ export function mountChat(root, opts = {}) {
   const flush = () => { while (pending.length) render(pending.shift()); };
   function onFeed(e) {
     if (e.kind === "avatar") return setAvatar(e.data?.state || "idle");
-    if (state.busyReq > 0 && (e.kind === "choices" || e.kind === "card" || (e.kind === "order" && /Ссылка на оплату/.test(e.text)))) { pending.push(e); return; }
+    if (state.busyReq > 0 && (e.kind === "choices" || e.kind === "card" || e.kind === "form" || (e.kind === "order" && /Ссылка на оплату/.test(e.text)))) { pending.push(e); return; }
     render(e);
   }
   function render(e) {
     state.voice?.event(e);
     if (e.kind === "choices") return chips(e.data?.options || []);
     if (e.kind === "card") return card(e.data || {});
+    if (e.kind === "form" && e.data?.type === "email") { if (state.voice) state.voice.close(); return emailForm(); }
     if (e.kind === "order") onOrder(e);
     if (e.kind === "mcp" && /Чек зарегистрирован/.test(e.text) && state.progress) {
       const s = state.progress.steps[1]; s.className = "ok"; s.querySelector("span").textContent = e.text.replace("Чек зарегистрирован, ", "Чек ");
@@ -200,7 +229,7 @@ export function mountChat(root, opts = {}) {
     const j = await call("/api/photo", { data: await b64(blob), mime: "image/jpeg" });
     node.querySelector(".scan")?.remove();
     node.classList.add(j.ok ? "ok" : "bad");
-    node.querySelector(".cap").textContent = j.ok ? "✓ подходит" : j.problem || "не подходит";
+    node.querySelector(".cap").textContent = j.ok ? `✓ ${j.hero ? `${j.hero} · ` : ""}подходит` : `${j.hero ? `${j.hero}: ` : ""}${j.problem || "не подходит"}`;
     if (j.reply) { bubble("yuka", j.reply); state.voice?.say(j.reply); }
     flush();
   }
@@ -328,7 +357,7 @@ export function mountChat(root, opts = {}) {
       v.phase = p;
       v.root.dataset.phase = p;
       phase.textContent = PHASE[p] || "";
-      face.innerHTML = yukaSVG(p === "speaking" ? "happy" : p === "thinking" ? "thinking" : p === "listening" ? "listening" : "idle", v.compactOn ? 34 : 120);
+      face.innerHTML = yukaSVG(p === "speaking" ? "happy" : p === "thinking" ? "thinking" : p === "listening" ? "listening" : "idle", v.root.classList.contains("has-card") ? 64 : 120);
       mini.querySelector(".mface").innerHTML = yukaSVG(p === "speaking" ? "happy" : p === "thinking" ? "thinking" : "listening", 34);
       mini.querySelector("b").textContent = PHASE[p]?.replace("…", "") || "ЮKа";
       mic.setAttribute("aria-label", p === "muted" ? "Включить микрофон" : p === "speaking" ? "Перебить и сказать" : "Выключить микрофон");
@@ -444,6 +473,7 @@ export function mountChat(root, opts = {}) {
       if (e.kind === "order" && e.text === "Оплата прошла") cardBox.replaceChildren(h("p", { class: "paid" }, "Оплата прошла — ролик уже снимается"));
     };
     v.card = (d) => {
+      v.root.classList.add("has-card"); setPhase(v.phase);
       cardBox.replaceChildren(h("div", { class: "vcard-in" },
         h("div", { class: "top" }, h("b", {}, d.title), h("span", { class: "tc" }, `0:${String(d.duration_s).padStart(2, "0")} · ${d.quality === "hd" ? "HD" : "обычное"}`)),
         h("div", { class: "row" },

@@ -4,7 +4,7 @@ import { db, now } from "./db/db.js";
 /** Agent activity feed: persisted for audit and streamed to channels (SSE / Telegram). */
 export type FeedEvent = {
   conversationId: string | null;
-  kind: "step" | "mcp" | "security" | "decision" | "reply" | "avatar" | "order" | "card" | "choices";
+  kind: "step" | "mcp" | "security" | "decision" | "reply" | "avatar" | "order" | "card" | "choices" | "form";
   text: string;
   data?: unknown;
   ms?: number;
@@ -36,7 +36,11 @@ export function avatar(conversationId: string, state: AvatarState) {
 
 /** Masks e-mails and long tokens before anything reaches logs or the visible feed. */
 export function mask(s: string): string {
-  return s
+  // Links (the YooKassa payment page) pass untouched: their order id looks like a token but must reach the client.
+  const links: string[] = [];
+  const kept = s.replace(/https?:\/\/[^\s"'<>]+/g, (u) => `\u0000${links.push(u) - 1}\u0000`);
+  return kept
     .replace(/([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+)/g, "$1***@$2")
-    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "***");
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "***")
+    .replace(/\u0000(\d+)\u0000/g, (_, i: string) => links[Number(i)]!);
 }

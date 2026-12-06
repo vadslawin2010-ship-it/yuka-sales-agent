@@ -6,9 +6,9 @@ import { z } from "zod";
 import { db, ensureConversation, getConversation, history, listSessions, newConversation } from "./db/db.js";
 import { bus, mask, type FeedEvent } from "./events.js";
 import { respond, llmConfigured } from "./agent/loop.js";
-import { resumeState, type ToolCtx } from "./agent/tools.js";
+import { requote, resumeState, type ToolCtx } from "./agent/tools.js";
 import { getOrder } from "./payments/orders.js";
-import { heroPhotoNote, savePhoto, transcribe } from "./media/media.js";
+import { heroPhotoNote, heroState, savePhoto, transcribe } from "./media/media.js";
 import { GREETING } from "./agent/prompt.js";
 import { emit } from "./events.js";
 import { config } from "./config.js";
@@ -54,6 +54,17 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
     return { conversationId: conv.id, greeting: GREETING, llm: llmConfigured(), history: history(conv.id), ...resumeState(conv.id) };
   });
 
+  /** Duration and quality are picked in the card by the client: code reprices at once, no model involved. */
+  app.post("/api/requote", async (req, reply) => {
+    const b = z
+      .object({ conversationId: z.string().uuid(), quote_id: z.string().uuid(), duration_s: z.number().int().min(4).max(30).optional(), quality: z.enum(["sd", "hd"]).optional() })
+      .safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "bad request" });
+    if (!getConversation(b.data.conversationId)) return reply.code(404).send();
+    const res = await requote(makeCtx(b.data.conversationId), b.data.quote_id, { duration_s: b.data.duration_s, quality: b.data.quality });
+    return res;
+  });
+
   /** Start screen of the Mini App: unfinished videos of this Telegram user. */
   app.post("/api/sessions", async (req, reply) => {
     const b = z.object({ initData: z.string().max(4096) }).safeParse(req.body ?? {});
@@ -76,8 +87,9 @@ export async function startServer(makeCtx: (conversationId: string) => ToolCtx, 
     const { id, n, verdict } = await savePhoto(conv.id, Buffer.from(body.data.data, "base64"), body.data.mime);
     emit({ conversationId: conv.id, kind: "step", text: verdict.ok ? `Проверила фото ${n}: подходит` : `Проверила фото ${n}: не подходит`, data: { tool: "check_photo", photo_id: id, ok: verdict.ok, problem: verdict.problem }, ms: Date.now() - started, status: verdict.ok ? "done" : "fail" });
     try {
+      const hero = heroState(conv.id, verdict.ok)?.hero.id ?? null;
       const text = await respond(makeCtx(conv.id), "(фото)", heroPhotoNote(conv.id, n, verdict));
-      return { photoId: id, ok: verdict.ok, problem: verdict.problem, reply: text };
+      return { photoId: id, ok: verdict.ok, problem: verdict.problem, hero, reply: text };
     } catch (err) {
       req.log.error(err);
       return { photoId: id, ok: verdict.ok, problem: verdict.problem, reply: "Фото получила, но у меня сбой связи. Напишите ещё раз через минуту?" };

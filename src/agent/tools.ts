@@ -167,6 +167,16 @@ export const TOOLS: Record<string, ToolDef> = {
     },
   },
 
+  request_email: {
+    label: "Прошу почту для чека",
+    description: "Показать клиенту поле для почты (для чека). Вызывай, когда фото всех героев подошли. В тексте просто скажи, что осталась почта для чека, — не проси написать её в чат.",
+    params: z.object({}),
+    async run(_a, ctx) {
+      emit({ conversationId: ctx.conversationId, kind: "form", text: "Почта для чека", data: { type: "email" } });
+      return { ok: true, note: "Поле для почты уже на экране." };
+    },
+  },
+
   call_human: {
     label: "Зову человека",
     description: "Передать разговор живому менеджеру Рилки.",
@@ -179,6 +189,23 @@ export const TOOLS: Record<string, ToolDef> = {
     },
   },
 };
+
+/** Reprices the video with new duration/quality picked in the card; the chat model learns it from a note. */
+export async function requote(ctx: ToolCtx, quoteId: string, patch: { duration_s?: number; quality?: "sd" | "hd" }) {
+  const q = db.prepare("SELECT ref FROM quotes WHERE id = ? AND conversation_id = ? AND kind = 'spec'").get(quoteId, ctx.conversationId) as { ref: string } | undefined;
+  const row = q ? (db.prepare("SELECT spec FROM specs WHERE id = ?").get(q.ref) as { spec: string } | undefined) : undefined;
+  if (!row) return { ok: false };
+  const spec = VideoSpec.parse(JSON.parse(row.spec));
+  const next = { ...spec, ...(patch.duration_s ? { duration_s: patch.duration_s } : {}), ...(patch.quality ? { quality: patch.quality } : {}) };
+  const id = saveSpec(ctx.conversationId, next);
+  const res = await TOOLS.quote_video!.run({ spec_id: id }, ctx);
+  db.prepare("INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, 'user', ?, ?)").run(
+    ctx.conversationId,
+    JSON.stringify({ role: "user", content: `[система: клиент сам поменял в карточке: ${next.duration_s} с, ${next.quality === "hd" ? "HD" : "обычное качество"}. Новая цена ${res.total_rub} ₽, quote_id ${res.quote_id}, spec_id ${id}. Используй их дальше, заново не спрашивай.]` }),
+    now(),
+  );
+  return { ok: true, quote_id: res.quote_id, total_rub: res.total_rub };
+}
 
 /** Data of the video card (passport, screenplay, price) as the client sees it. */
 export function specCard(spec: VideoSpec, quoteId: string) {

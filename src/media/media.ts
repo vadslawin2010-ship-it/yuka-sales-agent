@@ -101,22 +101,30 @@ export function photoNote(n: number, v: PhotoVerdict): string {
  * and whose photo is still missing. Counted by code from accepted photos, not by the model.
  */
 export function heroPhotoNote(conversationId: string, n: number, v: PhotoVerdict): string {
-  const row = db.prepare("SELECT spec, created_at FROM specs WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(conversationId) as
-    | { spec: string; created_at: number }
-    | undefined;
-  if (!row) return photoNote(n, v);
-  const heroes = (JSON.parse(row.spec) as { people?: { id: string; photo_hint: string }[] }).people ?? [];
-  if (heroes.length === 0) return photoNote(n, v);
-  const accepted = (db.prepare("SELECT verdict FROM photos WHERE conversation_id = ? AND created_at >= ?").all(conversationId, row.created_at) as { verdict: string }[]).filter(
-    (p) => (JSON.parse(p.verdict) as PhotoVerdict).ok,
-  ).length;
-  const idx = Math.max(0, Math.min(v.ok ? accepted - 1 : accepted, heroes.length - 1));
-  const hero = heroes[idx] ?? heroes[0]!;
-  const missing = heroes.slice(accepted);
+  const st = heroState(conversationId, v.ok);
+  if (!st) return photoNote(n, v);
+  const { idx, hero, missing, accepted } = st;
   const rest = missing.length
     ? `Ещё нужны фото: ${missing.map((h, i) => `герой ${accepted + i + 1} «${h.id}» (${h.photo_hint})`).join("; ")}. Попроси следующее, назвав героя.`
     : "Фото всех героев есть.";
   return v.ok
     ? `[система: фото для героя ${idx + 1} «${hero.id}» подходит, лиц на фото: ${v.faces}. ${rest}]`
     : `[система: фото для героя ${idx + 1} «${hero.id}» НЕ подходит — ${v.problem || "лицо плохо видно"}. Попроси другое фото для «${hero.id}» и объясни, какое нужно.]`;
+}
+
+/** Which hero of the latest passport this photo is for, counted by code from accepted photos. */
+export function heroState(conversationId: string, ok: boolean) {
+  const row = db.prepare("SELECT spec, created_at FROM specs WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(conversationId) as
+    | { spec: string; created_at: number }
+    | undefined;
+  if (!row) return null;
+  const heroes = (JSON.parse(row.spec) as { people?: { id: string; photo_hint: string }[] }).people ?? [];
+  if (heroes.length === 0) return null;
+  // Photos count from the first passport of this video, so a screenplay edit does not reset them.
+  const first = db.prepare("SELECT MIN(created_at) at FROM specs WHERE conversation_id = ?").get(conversationId) as { at: number };
+  const accepted = (db.prepare("SELECT verdict FROM photos WHERE conversation_id = ? AND created_at >= ?").all(conversationId, first.at) as { verdict: string }[]).filter(
+    (p) => (JSON.parse(p.verdict) as PhotoVerdict).ok,
+  ).length;
+  const idx = Math.max(0, Math.min(ok ? accepted - 1 : accepted, heroes.length - 1));
+  return { idx, hero: heroes[idx] ?? heroes[0]!, missing: heroes.slice(accepted), accepted };
 }

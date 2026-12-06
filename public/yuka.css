@@ -288,3 +288,26 @@ a { color: var(--link); }
 /* In text mode the composer stays visible under the sheet: edits are typed while the screenplay is open */
 .chat > .sheet { bottom: 76px; border-radius: 24px; box-shadow: 0 8px 32px rgba(10, 37, 64, 0.25); }
 .chat > .sheet .sheet-foot { padding-bottom: 14px; }
+
+/* Flex columns must not squeeze their items: photos and captions kept collapsing to zero height */
+.msgs > *, .voice main > * { flex-shrink: 0; }
+.voice.has-card .orb { width: 132px; height: 132px; margin-top: 0; }
+.voice.has-card .orb .disc { inset: 22px; }
+.voice.has-card .orb .r1 { inset: 8px; }
+.voice .caption { font-size: 18px; line-height: 26px; }
+
+/* Parameters in the card: one tap, code reprices */
+.params { display: flex; flex-direction: column; gap: 8px; }
+.params.busy { opacity: 0.5; pointer-events: none; }
+.seg { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.seg .tc { width: 100%; font: 500 12px/16px var(--mono); color: var(--ink-3); }
+.seg button { height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--blue-100); background: #fff; font-size: 14px; font-weight: 500; color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+/* E-mail field for the receipt */
+.mailform { align-self: stretch; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 20px; background: #fff; box-shadow: 0 0 0 1px var(--blue-100); }
+.mailform label { font-size: 14px; font-weight: 600; }
+.mailform .row { display: flex; gap: 8px; }
+.mailform input { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--blue-100); font: 400 16px Onest, sans-serif; color: var(--ink); }
+.mailform .btn { height: 48px; }
+.mailform.used { opacity: 0.6; }

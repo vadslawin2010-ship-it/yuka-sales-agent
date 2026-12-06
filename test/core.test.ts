@@ -158,3 +158,14 @@ describe("сессии: один ролик — один разговор", () =
     expect(history(a.id)).toEqual([{ who: "me", text: "Мотоцикл и пёс на трассе" }, { who: "yuka", text: "Отличная идея!" }]);
   });
 });
+
+import { mask } from "../src/events.js";
+describe("лента событий", () => {
+  it("прячет почту и токены, но не ломает ссылку на оплату", () => {
+    const url = "https://yoomoney.ru/checkout/payments/v2/contract?orderId=30c1e1a2-000f-5000-9000-1b6a4e2f9c3d";
+    const out = mask(JSON.stringify({ url, email: "anna@yandex.ru", token: "a".repeat(40) }));
+    expect(out).toContain(url);
+    expect(out).toContain("a***@yandex.ru");
+    expect(out).not.toContain("a".repeat(40));
+  });
+});
