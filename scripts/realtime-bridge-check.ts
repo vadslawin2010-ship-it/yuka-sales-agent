@@ -16,7 +16,7 @@ ws.on("message", (data, isBinary) => {
   const e = JSON.parse(String(data));
   if (e.type === "agent_delta") return;
   log(e.type, String(e.text ?? e.name ?? e.message ?? "").slice(0, 220), e.type === "agent_done" ? `(audio ${audio} B)` : "");
-  const turns = ["Хочу ролик: я еду в своей машине по ночному городу, хочу чтобы машина была именно моя", "Да"];
+  const turns = ["[система: клиент открыл голосовой режим. Поздоровайся ласково, почти дословно так: «Здравствуйте! Я ЮKа, очень рада вас слышать. Расскажите, о каком ролике мечтаете, — я помогу всё продумать». Больше ничего не добавляй.]", "Хочу ролик, как мы с бабушкой лепим пельмени на кухне"];
   // Next client line only after ЮKа has been quiet for 4 s (she may speak, call tools, speak again).
   if (e.type === "ready" || e.type === "agent_done" || e.type === "tool") {
     clearTimeout(quiet);

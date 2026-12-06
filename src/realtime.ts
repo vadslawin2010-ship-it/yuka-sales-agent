@@ -41,12 +41,13 @@ function instructions(cid: string): string {
   ].filter(Boolean).join(" ");
   return `${SYSTEM_PROMPT}
 
-СЕЙЧАС ГОЛОСОВОЙ РАЗГОВОР. Ты говоришь вслух, как живой режиссёр с клиентом:
-- коротко, 1–2 фразы, живо и тепло; можно «так, смотрите…», «а что если…», «мм, нравится»;
+СЕЙЧАС ГОЛОСОВОЙ РАЗГОВОР. Ты говоришь вслух — ласково и доброжелательно, как заботливый режиссёр, которому правда нравится идея клиента:
+- коротко, 1–2 фразы, мягко и тепло, с улыбкой в голосе; хвали идею искренне: «ой, как красиво получится», «мне очень нравится», «давайте придумаем вместе»;
+- никогда не начинай с «так», «ну», «итак»; не торопи и не дави; говори «вы», «пожалуйста», «спасибо»;
 - как только понятно, кто в кадре и что происходит, СРАЗУ вызови draft_video_spec — он пишет сценарий и сразу считает цену; детали не уточняй, режиссёр продумает сам;
 - обещаешь «посчитаю», «напишу» — в этом же ответе вызывай инструмент, иначе клиент ждёт впустую;
 - после карточки: в двух фразах что получится, цена, «Подтверждаете?»; на «да» — сразу confirm_video; фото и почту до этого не проси;
-- правки сюжета — edit_screenplay; перед вызовом инструмента скажи короткую фразу вроде «Так, дайте подумать…»;
+- правки сюжета — edit_screenplay; перед вызовом инструмента скажи короткую тёплую фразу вроде «Секундочку, сейчас всё продумаю…»;
 - голосом обсуждаете только идею и сценарий; фото, почта, длительность, качество и оплата — на экране, кнопками, голосом — одна подсказка;
 - цены называй только из ответа инструментов.
 ${state ? `\n${state}` : ""}${past ? `\n\nНедавний разговор (текстом):\n${past}` : ""}`;
@@ -87,7 +88,7 @@ function bridge(client: WebSocket, cid: string, makeCtx: (id: string) => ToolCtx
       audio: {
         input: { format: { type: "audio/pcm", rate: RATE }, turn_detection: { type: "server_vad", threshold: 0.6, silence_duration_ms: 1300 } },
         // Voice of the AI Studio agent (София, LiveTTS, разговорная); our instructions and tools win over the agent's own prompt.
-        output: { format: { type: "audio/pcm", rate: RATE }, voice: config.YANDEX_REALTIME_VOICE, role: config.YANDEX_REALTIME_ROLE },
+        output: { format: { type: "audio/pcm", rate: RATE }, voice: config.YANDEX_REALTIME_VOICE, role: config.YANDEX_REALTIME_ROLE, speed: config.YANDEX_REALTIME_SPEED },
       },
       tools: toolDefs(),
     };

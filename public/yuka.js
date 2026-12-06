@@ -424,7 +424,7 @@ export function mountChat(root, opts = {}) {
     state.voice = v;
     unlockSpeech();
     out.ctx = v.ctx;
-    ready.then(() => warmUp(["Расскажите, какой ролик хотите. Я слушаю.", "Так, секунду…", "Ага, интересно. Дайте подумать…", "Так-так, сейчас прикину…", "Вижу картинку… Сейчас примерю свет и камеру.", "Отлично! Запускаю…"]));
+    ready.then(() => warmUp(["Здравствуйте! Я ЮKа, очень рада вас слышать. Расскажите, о каком ролике мечтаете, — я помогу всё продумать.", "Секундочку…", "Ой, как интересно! Сейчас подумаю…", "Мне нравится. Минутку…", "Уже вижу картинку… Подбираю свет и камеру.", "Отлично! Запускаю…"]));
 
     const orb = h("div", { class: "orb" }, h("span", { class: "ring r1" }), h("span", { class: "ring r2" }), h("span", { class: "disc" }), h("span", { class: "face" }));
     const face = orb.querySelector(".face");
@@ -550,8 +550,8 @@ export function mountChat(root, opts = {}) {
 
     // While the models work ЮKа thinks aloud, like a director over a screenplay.
     const AL = {
-      heard: ["Так, секунду…", "Ага, интересно. Дайте подумать…", "Так-так, сейчас прикину…", "Понимаю. Сейчас соберу…", "Ммм, нравится. Секунду…"],
-      director: ["Вижу картинку… Сейчас примерю свет и камеру.", "Так, дайте-ка посмотрю, как это снять красиво…", "Продумываю первый кадр… и эмоции героев.", "Сейчас соберу сцены по секундам…"],
+      heard: ["Секундочку…", "Ой, как интересно! Сейчас подумаю…", "Мне нравится. Минутку…", "Поняла вас. Сейчас соберу…", "Как красиво! Секундочку…"],
+      director: ["Уже вижу картинку… Подбираю свет и камеру.", "Продумываю, как снять это красиво…", "Придумываю первый кадр и эмоции героев…", "Собираю сцены по секундам…"],
       edit: ["Сейчас поправлю эту сцену…", "Так, переписываю этот момент…", "Хорошая мысль. Примеряю…"],
       price: ["И считаю цену…"],
       go: ["Отлично! Запускаю…", "Ура, делаем! Секунду…", "Супер. Готовлю всё к съёмке…"],
@@ -627,14 +627,18 @@ export function mountChat(root, opts = {}) {
       v.rt = ws;
       let live = false, agentText = "", nextT = 0;
       const playing = new Set();
-      const stopPlayback = () => { for (const s of playing) { try { s.stop(); } catch { /* done */ } } playing.clear(); nextT = 0; };
+      const stopPlayback = () => { for (const s of playing) { try { s.stop(); } catch { /* done */ } } playing.clear(); nextT = 0; v.carry = null; };
       v.rtSay = (text) => ws.readyState === 1 && ws.send(JSON.stringify({ type: "say", text }));
       v.rtStop = stopPlayback;
 
       ws.onmessage = (m) => {
         if (m.data instanceof ArrayBuffer) {
           // ЮKа's voice: PCM16 mono, scheduled back to back.
-          const pcm = new Int16Array(m.data);
+          // Chunks may split a 16-bit sample in half: keep the odd byte for the next chunk.
+          let bytes = new Uint8Array(m.data);
+          if (v.carry) { const j = new Uint8Array(v.carry.length + bytes.length); j.set(v.carry); j.set(bytes, v.carry.length); bytes = j; v.carry = null; }
+          if (bytes.length % 2) { v.carry = bytes.slice(-1); bytes = bytes.slice(0, -1); }
+          const pcm = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2);
           if (!pcm.length || !v.ctx) return;
           const buf = v.ctx.createBuffer(1, pcm.length, v.rate || 44100);
           const ch = buf.getChannelData(0);
@@ -652,7 +656,7 @@ export function mountChat(root, opts = {}) {
           live = true; v.rate = e.rate || 44100;
           setPhase("listening");
           startMic();
-          if (ui.msgs.querySelectorAll(".b.me").length === 0) v.rtSay("[система: клиент открыл голосовой режим. Поздоровайся одной короткой живой фразой и спроси, какой ролик он хочет.]");
+          if (ui.msgs.querySelectorAll(".b.me").length === 0) v.rtSay("[система: клиент открыл голосовой режим. Поздоровайся ласково, почти дословно так: «Здравствуйте! Я ЮKа, очень рада вас слышать. Расскажите, о каком ролике мечтаете, — я помогу всё продумать». Больше ничего не добавляй.]");
         } else if (e.type === "speech_started") { stopPlayback(); setPhase("listening"); caption.textContent = ""; }
         else if (e.type === "speech_stopped") { setPhase("thinking"); phase.textContent = "Думаю…"; }
         else if (e.type === "user_text") { caption.textContent = `«${e.text}»`; bubble("me", e.text); if (!state.firstAt) { state.firstAt = Date.now(); state.onEvent({ kind: "_first", at: state.firstAt }); } }
@@ -769,7 +773,7 @@ export function mountChat(root, opts = {}) {
     ready.then(async () => {
       if (!v.on) return;
       if (await realtimeAvailable()) return startRealtime();
-      if (ui.msgs.querySelectorAll(".b.me").length === 0) say("Расскажите, какой ролик хотите. Я слушаю."); else listenNow();
+      if (ui.msgs.querySelectorAll(".b.me").length === 0) say("Здравствуйте! Я ЮKа, очень рада вас слышать. Расскажите, о каком ролике мечтаете, — я помогу всё продумать."); else listenNow();
     });
     return v;
   }
