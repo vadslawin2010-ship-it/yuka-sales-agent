@@ -67,10 +67,10 @@ export const TOOLS: Record<string, ToolDef> = {
   draft_video_spec: {
     label: "Режиссёр пишет сценарий",
     description:
-      "Сохранить паспорт ролика и отдать его режиссёру: он сам напишет сценарий по секундам, продумает эмоции, камеру и риски для нейросети и составит промпт. Цены в паспорте нет. scene — идея клиента его словами, подробно. people — всё, что должно быть в кадре «как в жизни», по порядку (до 4): люди (person), питомцы (pet) и свои вещи клиента (object: «ваша машина», «ваш дом»). id — как назвать клиенту, photo_hint — какое фото нужно («ваше лицо крупно», «машина целиком, сбоку, днём»). Если клиент говорит «моя машина», «мой дом» — это object, нужно фото. shots = 1, если клиент сам не просил несколько сцен. prompt не нужен — его пишет режиссёр.",
+      "Сохранить паспорт ролика и отдать его режиссёру: он сам напишет сценарий по секундам, продумает эмоции, камеру и риски для нейросети и составит промпт. Цены в паспорте нет. scene — идея клиента его словами, подробно. people — всё, что должно быть в кадре «как в жизни», по порядку (до 4): люди (person), питомцы (pet) и свои вещи клиента (object: «ваша машина», «ваш дом»). id — как назвать клиенту, photo_hint — какое фото нужно («ваше лицо крупно», «машина целиком, сбоку, днём»). object — ТОЛЬКО если клиент сам сказал, что это его вещь и она должна быть как в жизни («моя машина», «наш дом»). Костюмы, короны, змеи, крылья, плащи, реквизит и эффекты — НЕ герои: их рисует режиссёр, фото не нужно. Клиента называй «Вы», не «Клиент». shots = 1, если клиент сам не просил несколько сцен. prompt не нужен — его пишет режиссёр.",
     params: VideoSpec.omit({ beats: true, foresight: true, revision: true }),
     async run(a, ctx) {
-      let spec = VideoSpec.parse(a);
+      let spec = cleanHeroes(VideoSpec.parse(a));
       const bad = moderation(`${spec.scene} ${spec.prompt ?? ""} ${spec.style}`);
       if (bad) {
         emit({ conversationId: ctx.conversationId, kind: "security", text: "Идея не прошла модерацию", status: "fail" });
@@ -249,6 +249,21 @@ export function resumeState(conversationId: string) {
   const card = q && row ? specCard(VideoSpec.parse(JSON.parse(row.spec)), q.id) : null;
   const order = db.prepare("SELECT * FROM orders WHERE conversation_id = ? AND status = 'pending' ORDER BY created_at DESC LIMIT 1").get(conversationId) as OrderRow | undefined;
   return { card, pay: order ? payCard(order) : null };
+}
+
+/**
+ * Heroes that need a photo are people, pets and the client's OWN things («моя машина»). Props, costumes and
+ * effects (корона, змеи, плащ) are drawn by the director: no photo, no extra price. Also «Клиент» → «Вы».
+ */
+const PROPS = /корон|змe|змеи|змей|крыл|плащ|костюм|маск|шляп|меч|нимб|рог|хвост|очки|платье|шарф|цвет|огонь|молни|звёзд|звезд|блёст|блест|эффект/i;
+
+export function cleanHeroes(spec: VideoSpec): VideoSpec {
+  const own = /(^|[^а-яё])((мо|сво)(й|я|е|ё|и|ей|ем|ём|его|ему|им|их|ими|ю)|наш(а|е|и|ей|ем|его|ему|им|их|ими|у)?)([^а-яё]|$)/i.test(spec.scene);
+  let people = spec.people
+    .filter((p) => p.kind !== "object" || (own && !PROPS.test(p.id)))
+    .map((p) => (/^(клиент|заказчик|пользователь)$/i.test(p.id.trim()) ? { ...p, id: "Вы" } : p));
+  if (!people.length) people = [{ id: "Вы", kind: "person", photo_hint: "ваше лицо крупно, при дневном свете" }];
+  return { ...spec, people };
 }
 
 function directorInput(spec: VideoSpec): DirectorInput {

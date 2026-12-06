@@ -217,3 +217,18 @@ describe("дирижёр голосового режима", () => {
     expect(mandatoryStep(c.id, "[система: фото подошло]")).toBeNull();
   });
 });
+
+import { cleanHeroes } from "../src/agent/tools.js";
+describe("герои: реквизит не просит фото", () => {
+  const base = { duration_s: 10, quality: "sd" as const, shots: 1, style: "", audio: "", prompt: "x".repeat(30) };
+  it("корона и змеи — не герои, «Клиент» становится «Вы»", () => {
+    const s = cleanHeroes({ ...base, scene: "Из головы клиента вылезают змеи, на нём золотая корона", people: [{ id: "Клиент", kind: "person", photo_hint: "лицо" }, { id: "золотая корона", kind: "object", photo_hint: "корона" }] });
+    expect(s.people).toEqual([{ id: "Вы", kind: "person", photo_hint: "лицо" }]);
+    const s2 = cleanHeroes({ ...base, scene: "Из моей головы вылезают змеи, на мне корона", people: [{ id: "Вы", kind: "person", photo_hint: "лицо" }, { id: "Корона", kind: "object", photo_hint: "корона" }] });
+    expect(s2.people).toHaveLength(1);
+  });
+  it("своя машина — герой с фото", () => {
+    const s = cleanHeroes({ ...base, scene: "Я еду в своей машине по ночному городу", people: [{ id: "Вы", kind: "person", photo_hint: "лицо" }, { id: "Ваша машина", kind: "object", photo_hint: "машина сбоку" }] });
+    expect(s.people).toHaveLength(2);
+  });
+});
